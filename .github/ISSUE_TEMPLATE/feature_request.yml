@@ -1,0 +1,21 @@
+name: Feature request
+description: Propose a model extension, scenario or explainer change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Planning problem
+      description: What decision would this help a planner make?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Constraint, variable, scenario or explainer change you have in mind.
+  - type: textarea
+    id: eval
+    attributes:
+      label: How would we test it?
+      description: Invariants or small hand-checkable instances that would prove it works.
