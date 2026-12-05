@@ -1,0 +1,1536 @@
+{
+ "meta": {
+  "project": "skyforge",
+  "version": "0.2.0",
+  "data": "synthetic",
+  "solver": "OR-Tools SCIP (pywraplp)",
+  "explainer": "offline template (Grok writes these when XAI_API_KEY is set)",
+  "note": "All values are produced by skyforge export-web from a seeded synthetic schedule.",
+  "seed": 21
+ },
+ "hub": "HUB",
+ "min_turn": 45,
+ "profile_step": 10,
+ "stations": [
+  {
+   "code": "HUB",
+   "x": 0.0,
+   "y": 0.0,
+   "hub": true
+  },
+  {
+   "code": "S01",
+   "x": 1073.1951666700868,
+   "y": -288.0452464752524,
+   "hub": false
+  },
+  {
+   "code": "S02",
+   "x": 92.36275229048725,
+   "y": 513.4853680404073,
+   "hub": false
+  },
+  {
+   "code": "S03",
+   "x": -55.80997908024305,
+   "y": 864.8837866322245,
+   "hub": false
+  },
+  {
+   "code": "S04",
+   "x": 449.58929121249207,
+   "y": 1157.3274806382378,
+   "hub": false
+  },
+  {
+   "code": "S05",
+   "x": 516.8319825205372,
+   "y": 936.6568816587885,
+   "hub": false
+  },
+  {
+   "code": "S06",
+   "x": -1044.4142730131962,
+   "y": 742.6048843190371,
+   "hub": false
+  },
+  {
+   "code": "S07",
+   "x": -894.1884107380957,
+   "y": -1163.0664121517298,
+   "hub": false
+  },
+  {
+   "code": "S08",
+   "x": -571.9390559210173,
+   "y": 1281.825521711337,
+   "hub": false
+  }
+ ],
+ "fleet": [
+  {
+   "name": "Heavy-90",
+   "capacity": 90,
+   "cost_per_block_hour": 14000,
+   "count": 2
+  },
+  {
+   "name": "Medium-45",
+   "capacity": 45,
+   "cost_per_block_hour": 7500,
+   "count": 4
+  },
+  {
+   "name": "Feeder-18",
+   "capacity": 18,
+   "cost_per_block_hour": 3200,
+   "count": 6
+  }
+ ],
+ "flights": [
+  {
+   "id": "N-OUT-S08",
+   "origin": "HUB",
+   "dest": "S08",
+   "dep": 181,
+   "block": 152,
+   "demand": 13.8
+  },
+  {
+   "id": "N-OUT-S04",
+   "origin": "HUB",
+   "dest": "S04",
+   "dep": 196,
+   "block": 138,
+   "demand": 72.0
+  },
+  {
+   "id": "N-OUT-S01",
+   "origin": "HUB",
+   "dest": "S01",
+   "dep": 197,
+   "block": 128,
+   "demand": 39.8
+  },
+  {
+   "id": "N-OUT-S06",
+   "origin": "HUB",
+   "dest": "S06",
+   "dep": 203,
+   "block": 142,
+   "demand": 15.7
+  },
+  {
+   "id": "N-OUT-S05",
+   "origin": "HUB",
+   "dest": "S05",
+   "dep": 204,
+   "block": 124,
+   "demand": 25.2
+  },
+  {
+   "id": "N-OUT-S07",
+   "origin": "HUB",
+   "dest": "S07",
+   "dep": 243,
+   "block": 157,
+   "demand": 18.8
+  },
+  {
+   "id": "N-OUT-S03",
+   "origin": "HUB",
+   "dest": "S03",
+   "dep": 248,
+   "block": 107,
+   "demand": 10.4
+  },
+  {
+   "id": "N-OUT-S02",
+   "origin": "HUB",
+   "dest": "S02",
+   "dep": 265,
+   "block": 78,
+   "demand": 64.3
+  },
+  {
+   "id": "D-IN-S02",
+   "origin": "S02",
+   "dest": "HUB",
+   "dep": 607,
+   "block": 78,
+   "demand": 30.4
+  },
+  {
+   "id": "D-IN-S05",
+   "origin": "S05",
+   "dest": "HUB",
+   "dep": 678,
+   "block": 124,
+   "demand": 14.0
+  },
+  {
+   "id": "D-IN-S04",
+   "origin": "S04",
+   "dest": "HUB",
+   "dep": 681,
+   "block": 138,
+   "demand": 32.9
+  },
+  {
+   "id": "D-IN-S01",
+   "origin": "S01",
+   "dest": "HUB",
+   "dep": 701,
+   "block": 128,
+   "demand": 18.2
+  },
+  {
+   "id": "D-OUT-S01",
+   "origin": "HUB",
+   "dest": "S01",
+   "dep": 865,
+   "block": 128,
+   "demand": 15.5
+  },
+  {
+   "id": "D-OUT-S04",
+   "origin": "HUB",
+   "dest": "S04",
+   "dep": 906,
+   "block": 138,
+   "demand": 27.6
+  },
+  {
+   "id": "D-OUT-S02",
+   "origin": "HUB",
+   "dest": "S02",
+   "dep": 918,
+   "block": 78,
+   "demand": 23.4
+  },
+  {
+   "id": "D-OUT-S05",
+   "origin": "HUB",
+   "dest": "S05",
+   "dep": 950,
+   "block": 124,
+   "demand": 12.0
+  },
+  {
+   "id": "N-IN-S04",
+   "origin": "S04",
+   "dest": "HUB",
+   "dep": 1225,
+   "block": 138,
+   "demand": 80.9
+  },
+  {
+   "id": "N-IN-S08",
+   "origin": "S08",
+   "dest": "HUB",
+   "dep": 1225,
+   "block": 152,
+   "demand": 14.1
+  },
+  {
+   "id": "N-IN-S05",
+   "origin": "S05",
+   "dest": "HUB",
+   "dep": 1260,
+   "block": 124,
+   "demand": 25.0
+  },
+  {
+   "id": "N-IN-S07",
+   "origin": "S07",
+   "dest": "HUB",
+   "dep": 1264,
+   "block": 157,
+   "demand": 16.8
+  },
+  {
+   "id": "N-IN-S06",
+   "origin": "S06",
+   "dest": "HUB",
+   "dep": 1314,
+   "block": 142,
+   "demand": 20.1
+  },
+  {
+   "id": "N-IN-S03",
+   "origin": "S03",
+   "dest": "HUB",
+   "dep": 1320,
+   "block": 107,
+   "demand": 11.6
+  },
+  {
+   "id": "N-IN-S02",
+   "origin": "S02",
+   "dest": "HUB",
+   "dep": 1327,
+   "block": 78,
+   "demand": 65.6
+  },
+  {
+   "id": "N-IN-S01",
+   "origin": "S01",
+   "dest": "HUB",
+   "dep": 1329,
+   "block": 128,
+   "demand": 38.4
+  }
+ ],
+ "scenarios": {
+  "base": {
+   "name": "base",
+   "label": "Base plan",
+   "status": "optimal",
+   "demand_factor": 1.0,
+   "hub_gates": null,
+   "kpis": {
+    "scenario": "base",
+    "status": "optimal",
+    "total_cost": 301997,
+    "operating_cost": 286427,
+    "spill_cost": 15570,
+    "cancel_cost": 0,
+    "tons_offered": 706.5,
+    "tons_carried": 689.2,
+    "demand_captured": 0.975513,
+    "cancelled_flights": [],
+    "aircraft_used": {
+     "Heavy-90": 2,
+     "Medium-45": 3,
+     "Feeder-18": 6
+    },
+    "peak_aircraft_on_ground_at_hub": 8
+   },
+   "fleet_available": {
+    "Heavy-90": 2,
+    "Medium-45": 4,
+    "Feeder-18": 6
+   },
+   "flights": {
+    "N-OUT-S08": {
+     "fleet": "Feeder-18",
+     "demand": 13.8,
+     "carried": 13.8
+    },
+    "N-OUT-S04": {
+     "fleet": "Heavy-90",
+     "demand": 72.0,
+     "carried": 72.0
+    },
+    "N-OUT-S01": {
+     "fleet": "Medium-45",
+     "demand": 39.8,
+     "carried": 39.8
+    },
+    "N-OUT-S06": {
+     "fleet": "Feeder-18",
+     "demand": 15.7,
+     "carried": 15.7
+    },
+    "N-OUT-S05": {
+     "fleet": "Feeder-18",
+     "demand": 25.2,
+     "carried": 18
+    },
+    "N-OUT-S07": {
+     "fleet": "Feeder-18",
+     "demand": 18.8,
+     "carried": 18
+    },
+    "N-OUT-S03": {
+     "fleet": "Feeder-18",
+     "demand": 10.4,
+     "carried": 10.4
+    },
+    "N-OUT-S02": {
+     "fleet": "Heavy-90",
+     "demand": 64.3,
+     "carried": 64.3
+    },
+    "D-IN-S02": {
+     "fleet": "Medium-45",
+     "demand": 30.4,
+     "carried": 30.4
+    },
+    "D-IN-S05": {
+     "fleet": "Feeder-18",
+     "demand": 14.0,
+     "carried": 14.0
+    },
+    "D-IN-S04": {
+     "fleet": "Medium-45",
+     "demand": 32.9,
+     "carried": 32.9
+    },
+    "D-IN-S01": {
+     "fleet": "Feeder-18",
+     "demand": 18.2,
+     "carried": 18
+    },
+    "D-OUT-S01": {
+     "fleet": "Feeder-18",
+     "demand": 15.5,
+     "carried": 15.5
+    },
+    "D-OUT-S04": {
+     "fleet": "Medium-45",
+     "demand": 27.6,
+     "carried": 27.6
+    },
+    "D-OUT-S02": {
+     "fleet": "Medium-45",
+     "demand": 23.4,
+     "carried": 23.4
+    },
+    "D-OUT-S05": {
+     "fleet": "Feeder-18",
+     "demand": 12.0,
+     "carried": 12.0
+    },
+    "N-IN-S04": {
+     "fleet": "Heavy-90",
+     "demand": 80.9,
+     "carried": 80.9
+    },
+    "N-IN-S08": {
+     "fleet": "Feeder-18",
+     "demand": 14.1,
+     "carried": 14.1
+    },
+    "N-IN-S05": {
+     "fleet": "Feeder-18",
+     "demand": 25.0,
+     "carried": 18
+    },
+    "N-IN-S07": {
+     "fleet": "Feeder-18",
+     "demand": 16.8,
+     "carried": 16.8
+    },
+    "N-IN-S06": {
+     "fleet": "Feeder-18",
+     "demand": 20.1,
+     "carried": 18
+    },
+    "N-IN-S03": {
+     "fleet": "Feeder-18",
+     "demand": 11.6,
+     "carried": 11.6
+    },
+    "N-IN-S02": {
+     "fleet": "Heavy-90",
+     "demand": 65.6,
+     "carried": 65.6
+    },
+    "N-IN-S01": {
+     "fleet": "Medium-45",
+     "demand": 38.4,
+     "carried": 38.4
+    }
+   },
+   "hub_ground": [
+    3,
+    4,
+    4,
+    5,
+    6,
+    6,
+    6,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    7,
+    5,
+    3,
+    3,
+    3,
+    3,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    2,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    3,
+    3
+   ],
+   "delta_vs_base": {
+    "total_cost": 0,
+    "operating_cost": 0,
+    "spill_cost": 0,
+    "cancel_cost": 0,
+    "tons_carried": 0.0
+   },
+   "reassigned": [],
+   "explanation": null
+  },
+  "aog-1xHeavy-90": {
+   "name": "aog-1xHeavy-90",
+   "label": "AOG: 1x Heavy-90",
+   "status": "optimal",
+   "demand_factor": 1.0,
+   "hub_gates": null,
+   "kpis": {
+    "scenario": "aog-1xHeavy-90",
+    "status": "optimal",
+    "total_cost": 321007,
+    "operating_cost": 269527,
+    "spill_cost": 51480,
+    "cancel_cost": 0,
+    "tons_offered": 706.5,
+    "tons_carried": 649.3,
+    "demand_captured": 0.919038,
+    "cancelled_flights": [],
+    "aircraft_used": {
+     "Heavy-90": 1,
+     "Medium-45": 3,
+     "Feeder-18": 6
+    },
+    "peak_aircraft_on_ground_at_hub": 8
+   },
+   "fleet_available": {
+    "Heavy-90": 1,
+    "Medium-45": 4,
+    "Feeder-18": 6
+   },
+   "flights": {
+    "N-OUT-S08": {
+     "fleet": "Feeder-18",
+     "demand": 13.8,
+     "carried": 13.8
+    },
+    "N-OUT-S04": {
+     "fleet": "Heavy-90",
+     "demand": 72.0,
+     "carried": 72.0
+    },
+    "N-OUT-S01": {
+     "fleet": "Medium-45",
+     "demand": 39.8,
+     "carried": 39.8
+    },
+    "N-OUT-S06": {
+     "fleet": "Feeder-18",
+     "demand": 15.7,
+     "carried": 15.7
+    },
+    "N-OUT-S05": {
+     "fleet": "Feeder-18",
+     "demand": 25.2,
+     "carried": 18
+    },
+    "N-OUT-S07": {
+     "fleet": "Feeder-18",
+     "demand": 18.8,
+     "carried": 18
+    },
+    "N-OUT-S03": {
+     "fleet": "Feeder-18",
+     "demand": 10.4,
+     "carried": 10.4
+    },
+    "N-OUT-S02": {
+     "fleet": "Medium-45",
+     "demand": 64.3,
+     "carried": 45
+    },
+    "D-IN-S02": {
+     "fleet": "Medium-45",
+     "demand": 30.4,
+     "carried": 30.4
+    },
+    "D-IN-S05": {
+     "fleet": "Feeder-18",
+     "demand": 14.0,
+     "carried": 14.0
+    },
+    "D-IN-S04": {
+     "fleet": "Medium-45",
+     "demand": 32.9,
+     "carried": 32.9
+    },
+    "D-IN-S01": {
+     "fleet": "Feeder-18",
+     "demand": 18.2,
+     "carried": 18
+    },
+    "D-OUT-S01": {
+     "fleet": "Feeder-18",
+     "demand": 15.5,
+     "carried": 15.5
+    },
+    "D-OUT-S04": {
+     "fleet": "Medium-45",
+     "demand": 27.6,
+     "carried": 27.6
+    },
+    "D-OUT-S02": {
+     "fleet": "Medium-45",
+     "demand": 23.4,
+     "carried": 23.4
+    },
+    "D-OUT-S05": {
+     "fleet": "Feeder-18",
+     "demand": 12.0,
+     "carried": 12.0
+    },
+    "N-IN-S04": {
+     "fleet": "Heavy-90",
+     "demand": 80.9,
+     "carried": 80.9
+    },
+    "N-IN-S08": {
+     "fleet": "Feeder-18",
+     "demand": 14.1,
+     "carried": 14.1
+    },
+    "N-IN-S05": {
+     "fleet": "Feeder-18",
+     "demand": 25.0,
+     "carried": 18
+    },
+    "N-IN-S07": {
+     "fleet": "Feeder-18",
+     "demand": 16.8,
+     "carried": 16.8
+    },
+    "N-IN-S06": {
+     "fleet": "Feeder-18",
+     "demand": 20.1,
+     "carried": 18
+    },
+    "N-IN-S03": {
+     "fleet": "Feeder-18",
+     "demand": 11.6,
+     "carried": 11.6
+    },
+    "N-IN-S02": {
+     "fleet": "Medium-45",
+     "demand": 65.6,
+     "carried": 45
+    },
+    "N-IN-S01": {
+     "fleet": "Medium-45",
+     "demand": 38.4,
+     "carried": 38.4
+    }
+   },
+   "hub_ground": [
+    3,
+    4,
+    4,
+    5,
+    6,
+    6,
+    6,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    7,
+    5,
+    3,
+    3,
+    3,
+    3,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    2,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    3,
+    3
+   ],
+   "delta_vs_base": {
+    "total_cost": 19010,
+    "operating_cost": -16900,
+    "spill_cost": 35910,
+    "cancel_cost": 0,
+    "tons_carried": -39.9
+   },
+   "reassigned": [
+    "N-IN-S02",
+    "N-OUT-S02"
+   ],
+   "explanation": "- Scenario 'aog-1xHeavy-90' vs base: total cost +19,010 (301,997 -> 321,007).\n- Operating cost -16,900, spill +35,910, cancellations +0; tons carried -39.9.\n- Demand captured 97.6% -> 91.9%.\n- 2 flights re-fleeted or cancelled, e.g. N-OUT-S02: Heavy-90->Medium-45, N-IN-S02: Heavy-90->Medium-45.\n- Action: the binding resource is large-gauge capacity. Price a wet-lease or re-time banks so the remaining heavies cover the densest legs."
+  },
+  "peak+25%": {
+   "name": "peak+25%",
+   "label": "Peak demand +25%",
+   "status": "optimal",
+   "demand_factor": 1.25,
+   "hub_gates": null,
+   "kpis": {
+    "scenario": "peak+25%",
+    "status": "optimal",
+    "total_cost": 342270,
+    "operating_cost": 304200,
+    "spill_cost": 38070,
+    "cancel_cost": 0,
+    "tons_offered": 883.0,
+    "tons_carried": 840.7,
+    "demand_captured": 0.952095,
+    "cancelled_flights": [],
+    "aircraft_used": {
+     "Heavy-90": 2,
+     "Medium-45": 4,
+     "Feeder-18": 6
+    },
+    "peak_aircraft_on_ground_at_hub": 8
+   },
+   "fleet_available": {
+    "Heavy-90": 2,
+    "Medium-45": 4,
+    "Feeder-18": 6
+   },
+   "flights": {
+    "N-OUT-S08": {
+     "fleet": "Feeder-18",
+     "demand": 17.2,
+     "carried": 17.2
+    },
+    "N-OUT-S04": {
+     "fleet": "Heavy-90",
+     "demand": 90.0,
+     "carried": 90.0
+    },
+    "N-OUT-S01": {
+     "fleet": "Medium-45",
+     "demand": 49.8,
+     "carried": 45
+    },
+    "N-OUT-S06": {
+     "fleet": "Feeder-18",
+     "demand": 19.6,
+     "carried": 18
+    },
+    "N-OUT-S05": {
+     "fleet": "Medium-45",
+     "demand": 31.5,
+     "carried": 31.5
+    },
+    "N-OUT-S07": {
+     "fleet": "Feeder-18",
+     "demand": 23.5,
+     "carried": 18
+    },
+    "N-OUT-S03": {
+     "fleet": "Feeder-18",
+     "demand": 13.0,
+     "carried": 13.0
+    },
+    "N-OUT-S02": {
+     "fleet": "Heavy-90",
+     "demand": 80.4,
+     "carried": 80.4
+    },
+    "D-IN-S02": {
+     "fleet": "Medium-45",
+     "demand": 38.0,
+     "carried": 38.0
+    },
+    "D-IN-S05": {
+     "fleet": "Feeder-18",
+     "demand": 17.5,
+     "carried": 17.5
+    },
+    "D-IN-S04": {
+     "fleet": "Medium-45",
+     "demand": 41.1,
+     "carried": 41.1
+    },
+    "D-IN-S01": {
+     "fleet": "Feeder-18",
+     "demand": 22.8,
+     "carried": 18
+    },
+    "D-OUT-S01": {
+     "fleet": "Feeder-18",
+     "demand": 19.4,
+     "carried": 18
+    },
+    "D-OUT-S04": {
+     "fleet": "Medium-45",
+     "demand": 34.5,
+     "carried": 34.5
+    },
+    "D-OUT-S02": {
+     "fleet": "Medium-45",
+     "demand": 29.2,
+     "carried": 29.2
+    },
+    "D-OUT-S05": {
+     "fleet": "Feeder-18",
+     "demand": 15.0,
+     "carried": 15.0
+    },
+    "N-IN-S04": {
+     "fleet": "Heavy-90",
+     "demand": 101.1,
+     "carried": 90
+    },
+    "N-IN-S08": {
+     "fleet": "Feeder-18",
+     "demand": 17.6,
+     "carried": 17.6
+    },
+    "N-IN-S05": {
+     "fleet": "Medium-45",
+     "demand": 31.2,
+     "carried": 31.2
+    },
+    "N-IN-S07": {
+     "fleet": "Feeder-18",
+     "demand": 21.0,
+     "carried": 18
+    },
+    "N-IN-S06": {
+     "fleet": "Feeder-18",
+     "demand": 25.1,
+     "carried": 18
+    },
+    "N-IN-S03": {
+     "fleet": "Feeder-18",
+     "demand": 14.5,
+     "carried": 14.5
+    },
+    "N-IN-S02": {
+     "fleet": "Heavy-90",
+     "demand": 82.0,
+     "carried": 82.0
+    },
+    "N-IN-S01": {
+     "fleet": "Medium-45",
+     "demand": 48.0,
+     "carried": 45
+    }
+   },
+   "hub_ground": [
+    3,
+    4,
+    4,
+    5,
+    6,
+    6,
+    6,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    7,
+    5,
+    3,
+    3,
+    3,
+    3,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    2,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    3,
+    3
+   ],
+   "delta_vs_base": {
+    "total_cost": 40273,
+    "operating_cost": 17773,
+    "spill_cost": 22500,
+    "cancel_cost": 0,
+    "tons_carried": 151.5
+   },
+   "reassigned": [
+    "N-IN-S05",
+    "N-OUT-S05"
+   ],
+   "explanation": "- Scenario 'peak+25%' vs base: total cost +40,273 (301,997 -> 342,270).\n- Operating cost +17,773, spill +22,500, cancellations +0; tons carried +151.5.\n- Demand captured 97.6% -> 95.2%.\n- 2 flights re-fleeted or cancelled, e.g. N-OUT-S05: Feeder-18->Medium-45, N-IN-S05: Feeder-18->Medium-45.\n- Action: the binding resource is large-gauge capacity. Price a wet-lease or re-time banks so the remaining heavies cover the densest legs."
+  },
+  "hub-gates=7": {
+   "name": "hub-gates=7",
+   "label": "Hub gates = 7",
+   "status": "optimal",
+   "demand_factor": 1.0,
+   "hub_gates": 7,
+   "kpis": {
+    "scenario": "hub-gates=7",
+    "status": "optimal",
+    "total_cost": 430383,
+    "operating_cost": 275013,
+    "spill_cost": 35370,
+    "cancel_cost": 120000,
+    "tons_offered": 706.5,
+    "tons_carried": 667.2,
+    "demand_captured": 0.944374,
+    "cancelled_flights": [
+     "N-IN-S03",
+     "N-OUT-S03"
+    ],
+    "aircraft_used": {
+     "Heavy-90": 2,
+     "Medium-45": 3,
+     "Feeder-18": 5
+    },
+    "peak_aircraft_on_ground_at_hub": 7
+   },
+   "fleet_available": {
+    "Heavy-90": 2,
+    "Medium-45": 4,
+    "Feeder-18": 6
+   },
+   "flights": {
+    "N-OUT-S08": {
+     "fleet": "Feeder-18",
+     "demand": 13.8,
+     "carried": 13.8
+    },
+    "N-OUT-S04": {
+     "fleet": "Heavy-90",
+     "demand": 72.0,
+     "carried": 72.0
+    },
+    "N-OUT-S01": {
+     "fleet": "Medium-45",
+     "demand": 39.8,
+     "carried": 39.8
+    },
+    "N-OUT-S06": {
+     "fleet": "Feeder-18",
+     "demand": 15.7,
+     "carried": 15.7
+    },
+    "N-OUT-S05": {
+     "fleet": "Feeder-18",
+     "demand": 25.2,
+     "carried": 18
+    },
+    "N-OUT-S07": {
+     "fleet": "Feeder-18",
+     "demand": 18.8,
+     "carried": 18
+    },
+    "N-OUT-S03": {
+     "fleet": "CANCELLED",
+     "demand": 10.4,
+     "carried": 0.0
+    },
+    "N-OUT-S02": {
+     "fleet": "Heavy-90",
+     "demand": 64.3,
+     "carried": 64.3
+    },
+    "D-IN-S02": {
+     "fleet": "Medium-45",
+     "demand": 30.4,
+     "carried": 30.4
+    },
+    "D-IN-S05": {
+     "fleet": "Feeder-18",
+     "demand": 14.0,
+     "carried": 14.0
+    },
+    "D-IN-S04": {
+     "fleet": "Medium-45",
+     "demand": 32.9,
+     "carried": 32.9
+    },
+    "D-IN-S01": {
+     "fleet": "Feeder-18",
+     "demand": 18.2,
+     "carried": 18
+    },
+    "D-OUT-S01": {
+     "fleet": "Feeder-18",
+     "demand": 15.5,
+     "carried": 15.5
+    },
+    "D-OUT-S04": {
+     "fleet": "Medium-45",
+     "demand": 27.6,
+     "carried": 27.6
+    },
+    "D-OUT-S02": {
+     "fleet": "Medium-45",
+     "demand": 23.4,
+     "carried": 23.4
+    },
+    "D-OUT-S05": {
+     "fleet": "Feeder-18",
+     "demand": 12.0,
+     "carried": 12.0
+    },
+    "N-IN-S04": {
+     "fleet": "Heavy-90",
+     "demand": 80.9,
+     "carried": 80.9
+    },
+    "N-IN-S08": {
+     "fleet": "Feeder-18",
+     "demand": 14.1,
+     "carried": 14.1
+    },
+    "N-IN-S05": {
+     "fleet": "Feeder-18",
+     "demand": 25.0,
+     "carried": 18
+    },
+    "N-IN-S07": {
+     "fleet": "Feeder-18",
+     "demand": 16.8,
+     "carried": 16.8
+    },
+    "N-IN-S06": {
+     "fleet": "Feeder-18",
+     "demand": 20.1,
+     "carried": 18
+    },
+    "N-IN-S03": {
+     "fleet": "CANCELLED",
+     "demand": 11.6,
+     "carried": 0.0
+    },
+    "N-IN-S02": {
+     "fleet": "Heavy-90",
+     "demand": 65.6,
+     "carried": 65.6
+    },
+    "N-IN-S01": {
+     "fleet": "Medium-45",
+     "demand": 38.4,
+     "carried": 38.4
+    }
+   },
+   "hub_ground": [
+    3,
+    4,
+    4,
+    5,
+    5,
+    5,
+    5,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    6,
+    4,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    2,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    3,
+    3
+   ],
+   "delta_vs_base": {
+    "total_cost": 128387,
+    "operating_cost": -11413,
+    "spill_cost": 19800,
+    "cancel_cost": 120000,
+    "tons_carried": -22.0
+   },
+   "reassigned": [
+    "N-IN-S03",
+    "N-OUT-S03"
+   ],
+   "explanation": "- Scenario 'hub-gates=7' vs base: total cost +128,387 (301,997 -> 430,383).\n- Operating cost -11,413, spill +19,800, cancellations +120,000; tons carried -22.0.\n- Demand captured 97.6% -> 94.4%.\n- 2 flights re-fleeted or cancelled, e.g. N-OUT-S03: Feeder-18->CANCELLED, N-IN-S03: Feeder-18->CANCELLED.\n- Action: the optimizer prefers cancelling N-IN-S03, N-OUT-S03 over breaching the constraint. Test re-timing those banks before accepting cancellations."
+  }
+ },
+ "order": [
+  "base",
+  "aog-1xHeavy-90",
+  "peak+25%",
+  "hub-gates=7"
+ ]
+}
