@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any
 
 from .assign import AssignmentResult, Scenario, solve_assignment
 from .schedule import DEFAULT_FLEET, FleetType, Schedule
@@ -23,7 +24,7 @@ def run_scenarios(schedule: Schedule, scenarios: list[Scenario]) -> list[Assignm
     return [solve_assignment(schedule, s) for s in scenarios]
 
 
-def compare(base: AssignmentResult, alt: AssignmentResult) -> dict:
+def compare(base: AssignmentResult, alt: AssignmentResult) -> dict[str, Any]:
     changed = {
         k: {"base": base.assignment.get(k), "scenario": v}
         for k, v in alt.assignment.items()

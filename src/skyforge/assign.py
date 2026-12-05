@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from typing import Any
 
 from ortools.linear_solver import pywraplp
 
@@ -51,6 +52,7 @@ class AssignmentResult:
     tons_carried: float = 0.0
     assignment: dict[str, str] = field(default_factory=dict)  # flight id -> fleet name or "CANCELLED"
     aircraft_used: dict[str, int] = field(default_factory=dict)
+    fleet_available: dict[str, int] = field(default_factory=dict)
     peak_hub_ground: int = 0
     solve_seconds: float = 0.0
 
@@ -58,7 +60,7 @@ class AssignmentResult:
     def load_factor_capture(self) -> float:
         return self.tons_carried / self.tons_offered if self.tons_offered else 1.0
 
-    def summary(self) -> dict:
+    def summary(self) -> dict[str, Any]:
         return {
             "scenario": self.scenario,
             "status": self.status,
@@ -68,7 +70,7 @@ class AssignmentResult:
             "cancel_cost": round(self.cancel_cost),
             "tons_offered": round(self.tons_offered, 1),
             "tons_carried": round(self.tons_carried, 1),
-            "demand_captured": round(self.load_factor_capture, 4),
+            "demand_captured": round(self.load_factor_capture, 6),
             "cancelled_flights": sorted(k for k, v in self.assignment.items() if v == "CANCELLED"),
             "aircraft_used": self.aircraft_used,
             "peak_aircraft_on_ground_at_hub": self.peak_hub_ground,
@@ -118,10 +120,10 @@ def solve_assignment(schedule: Schedule, scenario: Scenario, time_limit_s: int =
             op_cost[fl.id, ft.name] = fl.block_hours * ft.cost_per_block_hour
             spill_t[fl.id, ft.name] = max(0.0, fl.demand - ft.capacity)
 
-    count_terms: dict[str, list] = {}
+    count_terms: dict[str, list[pywraplp.Variable]] = {}
     for ft in fleet:
-        inflow: dict[tuple[str, int], list] = defaultdict(list)
-        outflow: dict[tuple[str, int], list] = defaultdict(list)
+        inflow: dict[tuple[str, int], list[pywraplp.Variable]] = defaultdict(list)
+        outflow: dict[tuple[str, int], list[pywraplp.Variable]] = defaultdict(list)
         for fl in sched.flights:
             outflow[fl.origin, idx[fl.origin][fl.dep]].append(x[fl.id, ft.name])
             inflow[fl.dest, idx[fl.dest][_ready(fl, turn)]].append(x[fl.id, ft.name])
@@ -153,7 +155,9 @@ def solve_assignment(schedule: Schedule, scenario: Scenario, time_limit_s: int =
 
     code = solver.Solve()
     status = {pywraplp.Solver.OPTIMAL: "optimal", pywraplp.Solver.FEASIBLE: "feasible"}.get(code, "infeasible")
-    res = AssignmentResult(scenario.name, status, tons_offered=sched.total_demand())
+    res = AssignmentResult(
+        scenario.name, status, tons_offered=sched.total_demand(), fleet_available={f.name: f.count for f in fleet}
+    )
     res.solve_seconds = solver.wall_time() / 1000.0
     if status == "infeasible":
         return res

@@ -90,7 +90,9 @@ def generate_schedule(n_spokes: int = 8, seed: int = 21, day_bank_share: float =
         block = int(round(35 + dist / 12.0))  # taxi/climb overhead + ~720 km/h cruise
         base = float(np.clip(30 * w, 8, 95))
 
-        def add(tag: str, o: str, d: str, dep: int, mult: float, code=code, block=block, base=base):
+        def add(
+            tag: str, o: str, d: str, dep: int, mult: float, code: str = code, block: int = block, base: float = base
+        ) -> None:
             demand = round(base * mult * rng.uniform(0.85, 1.15), 1)
             flights.append(Flight(f"{tag}-{code}", o, d, dep % DAY, block, demand))
 
