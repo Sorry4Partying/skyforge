@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SkyForge · live fleet assignment</title>
-<meta name="description" content="Animated dashboard for SkyForge: a time-space fleet-assignment MILP on a synthetic hub-and-spoke air cargo network, with Grok-explained what-ifs.">
+<meta name="description" content="Animated dashboard for SkyForge: a time-space fleet-assignment MILP for a synthetic nationwide freighter schedule on real US cargo airports, with Grok-explained what-ifs.">
 <meta name="theme-color" content="#05060a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 3 L19 13 L29 17 L19 19 L16 29 L13 19 L3 17 L13 13 Z%22 fill=%22%23ff2bd6%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/app.css">
@@ -20,7 +20,7 @@
     <div class="meta">
       <span class="chip" id="chipSolver">solver</span>
       <span class="chip chip-green" id="chipFlights">flights</span>
-      <span class="chip chip-gold">synthetic data</span>
+      <span class="chip chip-lime">synthetic data</span>
       <a class="chip link" href="https://github.com/Sorry4Partying/skyforge">GitHub</a>
       <a class="chip link" href="https://sorry4partying.github.io/flowcast/">FlowCast ↗</a>
     </div>
@@ -36,33 +36,32 @@
 
   <section class="kpis" id="kpis"></section>
 
-  <main class="grid">
-    <section class="panel map">
-      <div class="panel-h"><span>Fleet in the air</span><span class="sub" id="mapSub"></span></div>
-      <div class="canvas-wrap"><canvas id="map"></canvas><div class="clock" id="clock"></div><div class="tip" id="tip"></div></div>
-      <div class="legend" id="legend"></div>
-    </section>
-    <div class="col3">
-      <section class="panel">
-        <div class="panel-h"><span>Daily cost by scenario</span><span class="sub">MILP objective · click a row</span></div>
-        <div id="costs"></div>
-        <div class="cost-legend"><span><i style="background:#2f7bff"></i>operating</span><span><i style="background:#a855f7"></i>spill</span><span><i style="background:#ff2bd6"></i>cancellation</span></div>
-      </section>
-      <section class="panel">
-        <div class="panel-h"><span>Aircraft on the ground at the hub</span><span class="sub" id="hubSub"></span></div>
-        <svg id="hubg" viewBox="0 0 640 170" preserveAspectRatio="none"></svg>
-      </section>
-      <section class="panel">
-        <div class="panel-h"><span>Fleet in use</span><span class="sub">aircraft the plan ties up vs available</span></div>
-        <div id="fleet"></div>
-      </section>
+  <section class="panel map">
+    <div class="panel-h"><span>Fleet in the air · continental US</span><span class="sub" id="mapSub"></span></div>
+    <div class="canvas-wrap us"><canvas id="map" aria-label="Animated map of the daily freighter schedule between US cargo airports"></canvas><div class="clock" id="clock"></div><div class="tip" id="tip"></div>
+      <div class="map-tools"><button class="mini" id="zoomSoCal" type="button">SoCal</button><button class="mini" id="zoomEast" type="button">East Coast</button><button class="mini" id="zoomReset" type="button">US</button></div>
     </div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <main class="grid3">
+    <section class="panel">
+      <div class="panel-h"><span>Daily cost by scenario</span><span class="sub">MILP objective · click a row</span></div>
+      <div id="costs"></div>
+      <div class="cost-legend"><span><i style="background:#2f7bff"></i>operating</span><span><i style="background:#a855f7"></i>spill (2DA first, then 1DA)</span><span><i style="background:#ff2bd6"></i>cancellation</span></div>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><span>Aircraft on the ground at the super-hubs</span><span class="sub" id="hubSub"></span></div>
+      <svg id="hubg" viewBox="0 0 640 190" preserveAspectRatio="none"></svg>
+    </section>
   </main>
 
-  <section class="grid2">
+  <section class="grid3 b">
     <section class="panel">
-      <div class="panel-h"><span>Assignment timeline</span><span class="sub">bar colour = fleet type · gold outline = changed vs base</span></div>
-      <canvas id="gantt"></canvas>
+      <div class="panel-h"><span>Fleet in use</span><span class="sub">aircraft the plan ties up vs available</span></div>
+      <div id="fleet"></div>
+      <div class="panel-h small"><span>Aircraft airborne through the day</span><span class="sub">stacked by fleet type · cursor = clock</span></div>
+      <canvas id="airborne"></canvas>
     </section>
     <section class="panel">
       <div class="panel-h"><span>Trade-off explainer</span><span class="sub" id="explSub"></span></div>
@@ -72,10 +71,12 @@
 
   <footer class="foot">
     Every aircraft, cost and curve on this page is read from <code>data/skyforge.json</code>, which <code>skyforge export-web</code> writes from
-    real solves of the fleet-assignment MILP on a seeded <b>synthetic</b> schedule. Regenerate it with <code>make web</code>.
+    real solves of the fleet-assignment MILP. Airport locations and FAA CY2023 cargo ranks are public data; the schedule, fleet, volumes and
+    costs are <b>synthetic</b> (2 kg per piece). Regenerate it with <code>make web</code>.
     <a href="https://github.com/Sorry4Partying/skyforge/blob/main/docs/DESIGN.md">Design doc</a>
   </footer>
 </div>
+<script src="assets/usmap.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

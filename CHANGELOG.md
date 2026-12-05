@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-04
+
+### Added
+- Continental US geography: vendored us-atlas state outlines (ISC), an in-repo Albers projection,
+  great-circle routes and haversine block times (`geo.py`, `scripts/build_geo.py`, `make geo`).
+- National network on real US cargo airports (FAA CY2023 ranks, OurAirports coordinates): two
+  comparable super-hubs (SDF, MEM), seven regional hubs, 30 gateways and eight California feeders.
+- Volumes in millions: Next-Day Air 1.9M and 2-Day Air 2.9M pieces per day at a stated 2 kg per
+  piece; 258 sections offering 7.49M piece-legs.
+- Product-aware spill (2-Day Air is bumped before Next-Day Air, priced 3,000 vs 7,000 per ton) and
+  per-hub ramp limits (`hub_gates`); results report piece-legs carried and spilled by product.
+- Dashboard rebuilt on the US map with neon IATA labels (collision-avoiding, leader lines, zoom and
+  pan, SoCal/East Coast views), ramp rings at both super-hubs, fleet, cost, ramp and airborne panels,
+  speed/pause/tour controls and URL parameters. New stills: ramp-limit and SoCal views.
+- `network.png` report chart; tests for geography, tonnage-to-pieces consistency, product-aware
+  spill and ramp limits.
+
+### Changed
+- Generic fleet is now Heavy-100, Large-65, Medium-45 and Feeder-12. Scenarios are base,
+  AOG 6× Heavy-100, peak +25% and ramp limit SDF = 44. Accent colour is electric lime.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

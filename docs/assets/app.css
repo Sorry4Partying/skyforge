@@ -1,6 +1,6 @@
 :root{
   --bg:#04050a; --panel:rgba(10,12,22,.78); --line:rgba(140,120,255,.18);
-  --green:#00ff9c; --blue:#2f7bff; --cyan:#22e4ff; --purple:#a855f7; --fuchsia:#ff2bd6; --gold:#ffc53d;
+  --green:#00ff9c; --blue:#2f7bff; --cyan:#22e4ff; --purple:#a855f7; --fuchsia:#ff2bd6; --lime:#e6ff3d;
   --ink:#e8ecff; --muted:#8a90b2; --dim:#4b5175;
 }
 *{box-sizing:border-box}
@@ -20,7 +20,7 @@ code{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:va
 .meta{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:12px;color:var(--muted);background:rgba(20,20,40,.6);text-decoration:none}
 .chip-green{color:var(--green);border-color:rgba(0,255,156,.35)}
-.chip-gold{color:var(--gold);border-color:rgba(255,197,61,.35)}
+.chip-lime{color:var(--lime);border-color:rgba(230,255,61,.4)}
 .chip.link:hover{color:var(--ink);border-color:var(--fuchsia);box-shadow:0 0 12px rgba(255,43,214,.35)}
 
 .controls{display:flex;align-items:center;gap:10px;margin:18px 0 14px;flex-wrap:wrap}
@@ -84,7 +84,7 @@ code{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:va
 .day .ds{font-size:10.5px;color:var(--dim)}
 .day.on .col-bar{background:linear-gradient(180deg,var(--fuchsia),rgba(255,43,214,.15));box-shadow:0 0 18px rgba(255,43,214,.7)}
 .day.on .dl{color:var(--fuchsia)}
-.day.peak .dl:after{content:" ★";color:var(--gold)}
+.day.peak .dl:after{content:" ★";color:var(--lime)}
 
 .tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .tool{font:600 11.5px "JetBrains Mono",monospace;padding:3px 9px;border-radius:7px;border:1px solid rgba(34,228,255,.25);color:var(--dim);transition:all .35s}
@@ -103,7 +103,7 @@ code{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:va
 .clock{position:absolute;left:14px;top:10px;font:700 34px/1 "JetBrains Mono",ui-monospace,monospace;color:#fff;
   text-shadow:0 0 14px var(--cyan),0 0 28px rgba(47,123,255,.6);pointer-events:none}
 .clock small{display:block;font:500 11px "Inter",system-ui,sans-serif;color:var(--muted);letter-spacing:.1em;margin-top:4px;text-shadow:none}
-.ff{color:var(--gold)!important}
+.ff{color:var(--lime)!important}
 #map{width:100%;height:100%;display:block}
 .lg.pl{width:12px;height:4px;border-radius:2px}
 .lg.cx{width:14px;height:0;border-top:2px dashed #ff3b5c}
@@ -130,3 +130,25 @@ code{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:va
 .fleet-row .ct{font:600 12px "JetBrains Mono",monospace;color:var(--muted);text-align:right}
 #gantt{width:100%;display:block}
 .col3{display:grid;gap:14px}
+
+/* ---- v2: continental US map ---- */
+.canvas-wrap.us{aspect-ratio:1.6/1;max-height:76vh;margin:0 auto}
+.canvas-wrap.us #map{cursor:grab;width:100%;height:100%;display:block}
+.map-tools{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.mini{all:unset;cursor:pointer;font:600 11px "JetBrains Mono",monospace;padding:4px 9px;border-radius:8px;border:1px solid rgba(34,228,255,.35);color:var(--cyan);background:rgba(6,8,20,.7)}
+.mini:hover{box-shadow:0 0 12px rgba(34,228,255,.5)}
+.grid3{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.grid3.b{grid-template-columns:1fr 1.1fr}
+.panel-h.small{margin-top:14px;font-size:13px}
+#airborne{width:100%;height:150px;display:block}
+.fbar{display:grid;grid-template-columns:96px 1fr 84px;gap:10px;align-items:center;margin:8px 0}
+.fbar .nm{font:600 12px "JetBrains Mono",monospace}
+.ftrack{position:relative;height:14px;border-radius:6px;background:rgba(255,255,255,.04);overflow:hidden}
+.ftrack .av{position:absolute;inset:0 auto 0 0;border:1px dashed rgba(255,255,255,.25);border-radius:6px;transition:width .8s}
+.ftrack .us{position:absolute;inset:0 auto 0 0;border-radius:6px;transition:width .8s}
+.ftrack .og{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,rgba(255,59,92,.5) 0 3px,transparent 3px 6px);transition:all .8s}
+.fbar .ct{font:600 12px "JetBrains Mono",monospace;color:var(--muted);text-align:right}
+.hint{color:var(--dim)}
+@media (max-width:1150px){.grid3,.grid3.b{grid-template-columns:1fr}}
+
+.canvas-wrap.us .clock{top:auto;bottom:14px;left:16px;pointer-events:none}

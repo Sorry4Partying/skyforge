@@ -1,4 +1,4 @@
-.PHONY: install lint typecheck test demo docs web preview serve docker check clean
+.PHONY: install lint typecheck test demo docs web preview geo serve docker check clean
 
 PY ?= python
 
@@ -25,9 +25,14 @@ web:              ## solve every scenario and write docs/data/skyforge.json for 
 	skyforge export-web --out docs/data/skyforge.json
 
 preview:          ## screenshot + animated preview of the dashboard (needs playwright, Chrome, ffmpeg)
-	$(PY) scripts/capture.py --site docs --screenshot docs/img/dashboard.png --wait 3 --query "?t=1300&scenario=hub-gates%3D7"
+	$(PY) scripts/capture.py --site docs --screenshot docs/img/dashboard.png --wait 4 --query "?t=1290"
+	$(PY) scripts/capture.py --site docs --screenshot docs/img/dashboard-ramp.png --wait 4 --query "?t=1290&view=ramp-SDF%3D44"
+	$(PY) scripts/capture.py --site docs --screenshot docs/img/dashboard-socal.png --wait 4 --height 1000 --query "?t=1290&zoom=socal"
 	$(PY) scripts/capture.py --site docs --gif docs/img/dashboard.gif --mp4 docs/img/dashboard.mp4 \
-	  --query "?demo=tour&interval=3500&t=1230" --seconds 14 --gif-crop-height 1010 --gif-fps 8 --gif-width 820
+	  --query "?demo=tour&interval=3200&t=1260" --seconds 14 --gif-crop-height 1180 --gif-fps 6 --gif-width 720
+
+geo:              ## rebuild package geo data from vendored us-atlas (+ FAA/OurAirports inputs if given)
+	$(PY) scripts/build_geo.py --package src/skyforge $(if $(FAA),--faa $(FAA) --ourairports $(OURAIRPORTS),)
 
 serve:            ## serve the dashboard locally at http://localhost:8000
 	$(PY) -m http.server 8000 --directory docs

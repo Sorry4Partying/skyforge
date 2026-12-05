@@ -1,15 +1,15 @@
 /* SkyForge animated dashboard.
- * Reads data/skyforge.json (written by `skyforge export-web` from real MILP solves) and animates it.
- * No dependencies, no server: canvas for the map and timeline, SVG for the hub-ground curve.
+ * Reads data/skyforge.json (written by `skyforge export-web` from real MILP solves) and flies the solved
+ * schedule over a neon map of the contiguous United States. No dependencies, no server.
  */
 (() => {
   "use strict";
 
   const C = {
     green: "#00ff9c", blue: "#2f7bff", cyan: "#22e4ff", purple: "#a855f7",
-    fuchsia: "#ff2bd6", gold: "#ffc53d", red: "#ff3b5c", ink: "#e8ecff", muted: "#8a90b2", dim: "#4b5175",
+    fuchsia: "#ff2bd6", lime: "#e6ff3d", ink: "#e8ecff", muted: "#8a90b2", dim: "#4b5175",
   };
-  const FLEET_RGB = [[255, 43, 214], [47, 123, 255], [0, 255, 156], [168, 85, 247], [34, 228, 255]];
+  const FLEET_RGB = [[255, 43, 214], [34, 228, 255], [0, 255, 156], [230, 255, 61], [168, 85, 247]];
   const RED = [255, 59, 92];
   const DAY = 1440;
   const params = new URLSearchParams(location.search);
@@ -19,21 +19,23 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  const fmt = (v, d = 0) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
   const pct = (v, d = 1) => `${(v * 100).toFixed(d)}%`;
   const rgba = (rgb, a) => `rgba(${rgb[0] | 0},${rgb[1] | 0},${rgb[2] | 0},${a})`;
-  const hhmm = (m) => { m = ((Math.floor(m) % DAY) + DAY) % DAY; return `${String((m / 60) | 0).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
   const wrap = (m) => ((m % DAY) + DAY) % DAY;
+  const hhmm = (m) => { m = wrap(Math.floor(m)); return `${String((m / 60) | 0).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+  function M(v, d = 2) {
+    const a = Math.abs(v), s = v < 0 ? "−" : "";
+    if (a >= 1e6) return `${s}${(a / 1e6).toFixed(d)}M`;
+    if (a >= 1e3) return `${s}${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}k`;
+    return `${s}${a.toFixed(0)}`;
+  }
 
   /* ------------------------------------------------------------------ matrix rain */
   function startRain() {
     const cv = $("rain"), ctx = cv.getContext("2d");
     const glyphs = "アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ΣΔπ∞<>{}=+".split("");
     let cols = [], size = 16;
-    const resize = () => {
-      cv.width = innerWidth; cv.height = innerHeight;
-      cols = Array.from({ length: Math.ceil(cv.width / size) }, () => Math.random() * -50);
-    };
+    const resize = () => { cv.width = innerWidth; cv.height = innerHeight; cols = Array.from({ length: Math.ceil(cv.width / size) }, () => Math.random() * -50); };
     resize(); addEventListener("resize", resize);
     let last = 0;
     const tick = (ts) => {
@@ -42,7 +44,7 @@
         ctx.fillStyle = "rgba(4,5,10,0.12)"; ctx.fillRect(0, 0, cv.width, cv.height);
         ctx.font = `${size - 2}px monospace`;
         cols.forEach((y, i) => {
-          ctx.fillStyle = Math.random() < 0.04 ? C.fuchsia : Math.random() < 0.08 ? C.purple : C.green;
+          ctx.fillStyle = Math.random() < 0.04 ? C.fuchsia : Math.random() < 0.08 ? C.cyan : C.green;
           ctx.fillText(glyphs[(Math.random() * glyphs.length) | 0], i * size, y * size);
           cols[i] = y * size > cv.height && Math.random() > 0.975 ? 0 : y + 1;
         });
@@ -54,441 +56,353 @@
 
   /* ------------------------------------------------------------------ state */
   const state = {
-    data: null, view: "base", clock: 19 * 60 + 50, paused: false, speed: 1, ff: false,
-    fleetIndex: {}, flightById: {},
-    disp: { colors: {}, alpha: {}, kpi: {}, hub: [] }, // what is drawn now (tweened)
-    from: null, to: null, trStart: 0, trDur: 1300,
+    data: null, view: "base", clock: Number(params.get("t")) || 21 * 60 + 40, speed: 40, paused: false,
+    kpi: {}, transition: null, changedAt: 0, changed: new Set(),
   };
+  const scenario = (name = state.view) => state.data.scenarios[name];
 
-  function scenario(name = state.view) { return state.data.scenarios[name]; }
-
-  function targetFor(name) {
-    const s = scenario(name), k = s.kpis;
-    const colors = {}, alpha = {};
-    for (const f of state.data.flights) {
-      const a = s.flights[f.id];
-      colors[f.id] = a.fleet === "CANCELLED" ? RED : FLEET_RGB[state.fleetIndex[a.fleet]];
-      alpha[f.id] = a.fleet === "CANCELLED" ? 0 : 1;
-    }
-    const used = Object.values(k.aircraft_used).reduce((a, b) => a + b, 0);
-    const kpi = {
-      total: k.total_cost, op: k.operating_cost, spill: k.spill_cost, cancel: k.cancel_cost,
-      ncancel: k.cancelled_flights.length, captured: k.demand_captured,
-      spilledT: k.tons_offered - k.tons_carried, used,
-    };
-    for (const f of state.data.fleet) kpi[`u_${f.name}`] = k.aircraft_used[f.name] ?? 0;
-    return { colors, alpha, kpi, hub: s.hub_ground.slice() };
-  }
-
-  function snapshot() {
-    const d = state.disp;
-    return { colors: { ...d.colors }, alpha: { ...d.alpha }, kpi: { ...d.kpi }, hub: d.hub.slice() };
-  }
-
-  function setView(name, instant = false) {
+  function setView(name) {
+    const prev = state.view;
     state.view = name;
-    state.to = targetFor(name);
-    state.from = instant || !state.disp.hub.length ? state.to : snapshot();
-    state.trStart = performance.now();
-    document.querySelectorAll("#scenarioButtons button").forEach((b) => b.classList.toggle("on", b.dataset.v === name));
-    document.querySelectorAll(".cost-row").forEach((r) => r.classList.toggle("on", r.dataset.v === name));
-    renderStatic();
-    typeExplanation();
+    const s = scenario(), p = scenario(prev);
+    state.changed = new Set(s.flights.map((r, i) => (r[0] !== p.flights[i][0] ? i : -1)).filter((i) => i >= 0));
+    state.changedAt = performance.now();
+    state.transition = { from: { ...state.kpi }, start: performance.now(), dur: reduceMotion ? 1 : 1100 };
+    document.querySelectorAll("#scenarioButtons button").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
+    document.querySelectorAll(".cost-row").forEach((r) => r.classList.toggle("on", r.dataset.view === name));
+    $("mapSub").textContent = `${s.label} · ${s.kpis.flights_flown} of ${state.data.flights.length} sections flown`;
+    renderFleet(); buildHub(); buildAirborne(); typeExplanation(); renderKpiSubs();
   }
 
+  function kpiTargets() {
+    const k = scenario().kpis, base = state.data.scenarios.base.kpis;
+    const used = Object.values(k.aircraft_used).reduce((a, b) => a + b, 0);
+    return {
+      carried: k.piece_legs_carried, cost: k.total_cost, captured: k.demand_captured,
+      spill1: k.piece_legs_spilled_1da, used, cancelled: k.cancelled_flights.length, delta: k.total_cost - base.total_cost,
+    };
+  }
   function stepTransition(now) {
-    const t = ease(clamp((now - state.trStart) / state.trDur, 0, 1));
-    const { from, to } = state, d = state.disp;
-    for (const id in to.colors) {
-      d.colors[id] = from.colors[id].map((c, i) => lerp(c, to.colors[id][i], t));
-      d.alpha[id] = lerp(from.alpha[id], to.alpha[id], t);
-    }
-    for (const k in to.kpi) d.kpi[k] = lerp(from.kpi[k] ?? to.kpi[k], to.kpi[k], t);
-    d.hub = to.hub.map((v, i) => lerp(from.hub[i] ?? v, v, t));
-    d.t = t;
+    const tr = state.transition; if (!tr) return;
+    const t = ease(clamp((now - tr.start) / tr.dur, 0, 1)), tg = kpiTargets();
+    for (const k in tg) state.kpi[k] = lerp(tr.from[k] ?? 0, tg[k], t);
+    updateKpis();
+    if (t >= 1) state.transition = null;
   }
 
   /* ------------------------------------------------------------------ KPIs */
   const KPIS = [
-    { id: "total", k: "Total cost / day", accent: C.fuchsia, v: (k) => fmt(k.total), s: () => delta(scenario().delta_vs_base.total_cost) },
-    { id: "op", k: "Operating cost", accent: C.blue, v: (k) => fmt(k.op), s: () => "block hours × cost per hour" },
-    { id: "spill", k: "Spill cost", accent: C.purple, v: (k) => fmt(k.spill), s: (k) => `${fmt(k.spilledT, 1)} t not carried` },
-    { id: "cancel", k: "Cancelled flights", accent: C.red, v: (k) => fmt(k.ncancel), s: (k) => `penalty ${fmt(k.cancel)}` },
-    { id: "cap", k: "Demand captured", accent: C.green, v: (k) => pct(k.captured), s: () => { const s = scenario().kpis; return `${fmt(s.tons_carried, 1)} of ${fmt(s.tons_offered, 1)} t`; } },
-    { id: "used", k: "Aircraft used", accent: C.cyan, v: (k) => `${Math.round(k.used)} / ${available()}`, s: () => `peak ${scenario().kpis.peak_aircraft_on_ground_at_hub} on ground at hub` },
+    ["carried", "Piece-legs carried / day", C.cyan, (v) => M(v)],
+    ["cost", "Daily cost", C.fuchsia, (v) => M(v)],
+    ["captured", "Tons captured", C.green, (v) => pct(v, 1)],
+    ["spill1", "Next-Day Air spilled", C.lime, (v) => M(v)],
+    ["used", "Aircraft in use", C.purple, (v) => `${Math.round(v)}`],
+    ["cancelled", "Sections cancelled", C.blue, (v) => `${Math.round(v)}`],
   ];
-  function delta(v) {
-    if (Math.abs(v) < 0.5) return "this is the base plan";
-    return `<span class="${v > 0 ? "up" : "down"}">${v > 0 ? "+" : "−"}${fmt(Math.abs(v))}</span> vs base`;
-  }
-  function available() { return Object.values(scenario().fleet_available).reduce((a, b) => a + b, 0); }
   function buildKpis() {
-    $("kpis").innerHTML = KPIS.map((c) => `<div class="kpi" style="--accent:${c.accent}"><div class="k">${c.k}</div><div class="v" id="kv_${c.id}"></div><div class="s" id="ks_${c.id}"></div></div>`).join("");
+    $("kpis").innerHTML = KPIS.map(([key, label, color]) =>
+      `<div class="kpi" style="--accent:${color}"><div class="k">${label}</div><div class="v" id="kv-${key}">–</div><div class="s" id="ks-${key}">&nbsp;</div></div>`).join("");
   }
-  function updateKpis() {
-    const k = state.disp.kpi;
-    for (const c of KPIS) {
-      $(`kv_${c.id}`).textContent = c.v(k);
-      $(`ks_${c.id}`).innerHTML = c.s(k);
+  function updateKpis() { for (const [key, , , f] of KPIS) $(`kv-${key}`).textContent = f(state.kpi[key] ?? 0); }
+  function renderKpiSubs() {
+    const s = scenario(), k = s.kpis, d = state.data, base = d.scenarios.base.kpis;
+    const avail = Object.values(s.fleet_available).reduce((a, b) => a + b, 0);
+    $("ks-carried").textContent = `of ${M(k.piece_legs_offered)} offered · ${M(k.tons_carried, 1)} t`;
+    $("ks-cost").innerHTML = state.view === "base" ? "operating + spill + cancellations" : `<span class="up">${k.total_cost - base.total_cost >= 0 ? "+" : ""}${M(k.total_cost - base.total_cost)}</span> vs base`;
+    $("ks-captured").textContent = `${M(k.tons_offered, 1)} t offered across ${d.flights.length} sections`;
+    $("ks-spill1").textContent = `2-Day Air spilled ${M(k.piece_legs_spilled_2da)} piece-legs`;
+    $("ks-used").textContent = `of ${avail} available`;
+    $("ks-cancelled").textContent = k.cancelled_flights.length ? "MILP chose to cancel rather than breach a limit" : "every section flies";
+  }
+
+  /* ------------------------------------------------------------------ map */
+  const map = { cv: null, ctx: null, us: null, routes: {}, st: {}, hover: null };
+
+  function computeScreen() {
+    const d = state.data, us = map.us;
+    map.routes = {};
+    for (const [key, path] of Object.entries(d.routes)) {
+      const pts = path.map(([x, y]) => us.toScreen(x, y));
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      map.routes[key] = { pts, cum, len: cum[cum.length - 1] };
     }
+    map.st = {};
+    for (const s of d.stations) { const [sx, sy] = us.toScreen(s.x, s.y); map.st[s.code] = { ...s, sx, sy }; }
   }
-
-  /* ------------------------------------------------------------------ map geometry */
-  const map = { cv: null, ctx: null, w: 0, h: 0, dpr: 1, pos: {}, planes: [] };
-
-  function layoutMap() {
-    const cv = $("map"), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    cv.width = r.width * dpr; cv.height = r.height * dpr;
-    Object.assign(map, { cv, ctx: cv.getContext("2d"), w: r.width, h: r.height, dpr });
-    const st = state.data.stations;
-    const xs = st.map((s) => s.x), ys = st.map((s) => -s.y);
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-    const pad = 62, sc = Math.min((r.width - 2 * pad) / (maxX - minX), (r.height - 2 * pad - 30) / (maxY - minY));
-    const ox = (r.width - (maxX - minX) * sc) / 2, oy = 30 + (r.height - 30 - (maxY - minY) * sc) / 2;
-    for (const s of st) map.pos[s.code] = { x: ox + (s.x - minX) * sc, y: oy + (-s.y - minY) * sc };
-  }
-
-  // Each direction gets its own curved lane (offset to the left of travel), so in- and outbound never overlap.
-  function curve(o, d) {
-    const a = map.pos[o], b = map.pos[d];
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
-    return { a, b, c: { x: mx - (dy / L) * L * 0.16, y: my + (dx / L) * L * 0.16 } };
-  }
-  function bez(q, t) {
-    const u = 1 - t;
-    return {
-      x: u * u * q.a.x + 2 * u * t * q.c.x + t * t * q.b.x,
-      y: u * u * q.a.y + 2 * u * t * q.c.y + t * t * q.b.y,
-      ang: Math.atan2(2 * u * (q.c.y - q.a.y) + 2 * t * (q.b.y - q.c.y), 2 * u * (q.c.x - q.a.x) + 2 * t * (q.b.x - q.c.x)),
-    };
+  function pointAt(r, t) {
+    const target = t * r.len, cum = r.cum;
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < target) i++;
+    const seg = cum[i] - cum[i - 1] || 1, u = clamp((target - cum[i - 1]) / seg, 0, 1);
+    const a = r.pts[i - 1], b = r.pts[i];
+    return [lerp(a[0], b[0], u), lerp(a[1], b[1], u), Math.atan2(b[1] - a[1], b[0] - a[0])];
   }
   const elapsed = (f, clock) => wrap(clock - f.dep);
   const airborne = (f, clock) => elapsed(f, clock) < f.block;
 
-  function drawPlane(ctx, x, y, ang, size, rgb, a) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(size, size);
-    ctx.shadowColor = rgba(rgb, 0.95 * a); ctx.shadowBlur = 16;
-    ctx.fillStyle = rgba([255, 255, 255], 0.92 * a);
+  function drawPlane(ctx, x, y, ang, size, rgb) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.fillStyle = rgba(rgb, 1); ctx.shadowColor = rgba(rgb, 0.9); ctx.shadowBlur = 8;
     ctx.beginPath();
-    ctx.moveTo(9, 0); ctx.lineTo(3, -1.4); ctx.lineTo(-1, -8.5); ctx.lineTo(-3.2, -8.5); ctx.lineTo(-1.4, -1.6);
-    ctx.lineTo(-6.5, -1.6); ctx.lineTo(-8.5, -4.2); ctx.lineTo(-9.6, -4.2); ctx.lineTo(-8.4, 0);
-    ctx.lineTo(-9.6, 4.2); ctx.lineTo(-8.5, 4.2); ctx.lineTo(-6.5, 1.6); ctx.lineTo(-1.4, 1.6);
-    ctx.lineTo(-3.2, 8.5); ctx.lineTo(-1, 8.5); ctx.lineTo(3, 1.4); ctx.closePath();
-    ctx.fill();
-    ctx.lineWidth = 1.3 / size; ctx.strokeStyle = rgba(rgb, a); ctx.stroke();
-    ctx.restore();
+    ctx.moveTo(size * 1.3, 0); ctx.lineTo(-size * 0.4, size * 0.22); ctx.lineTo(-size * 0.5, size * 1.0); ctx.lineTo(-size * 0.8, size * 1.0);
+    ctx.lineTo(-size * 0.7, size * 0.2); ctx.lineTo(-size * 1.1, size * 0.18); ctx.lineTo(-size * 1.25, size * 0.5); ctx.lineTo(-size * 1.4, size * 0.5);
+    ctx.lineTo(-size * 1.3, 0);
+    ctx.lineTo(-size * 1.4, -size * 0.5); ctx.lineTo(-size * 1.25, -size * 0.5); ctx.lineTo(-size * 1.1, -size * 0.18); ctx.lineTo(-size * 0.7, -size * 0.2);
+    ctx.lineTo(-size * 0.8, -size * 1.0); ctx.lineTo(-size * 0.5, -size * 1.0); ctx.lineTo(-size * 0.4, -size * 0.22); ctx.closePath();
+    ctx.fill(); ctx.restore();
+  }
+
+  function rampAt(hub, clock) {
+    const prof = scenario().hub_ground[hub]; if (!prof) return 0;
+    return prof[Math.min(prof.length - 1, Math.floor(wrap(clock) / state.data.profile_step))];
   }
 
   function drawMap(now) {
-    const { ctx, w, h, dpr } = map, d = state.data, s = scenario(), clock = state.clock;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const hub = map.pos[d.hub];
-    // range rings
-    ctx.strokeStyle = "rgba(47,123,255,0.07)"; ctx.lineWidth = 1;
-    for (let r = 80; r < Math.max(w, h); r += 80) { ctx.beginPath(); ctx.arc(hub.x, hub.y, r, 0, Math.PI * 2); ctx.stroke(); }
-
-    // route lanes; brightness from the demand flown on that lane in this scenario
-    for (const f of d.flights) {
-      const q = curve(f.origin, f.dest), a = s.flights[f.id], cancelled = a.fleet === "CANCELLED";
-      ctx.beginPath(); ctx.moveTo(q.a.x, q.a.y); ctx.quadraticCurveTo(q.c.x, q.c.y, q.b.x, q.b.y);
-      if (cancelled) {
-        ctx.setLineDash([6, 6]); ctx.lineDashOffset = -now / 60;
-        ctx.strokeStyle = rgba(RED, 0.55 + 0.25 * Math.sin(now / 250)); ctx.lineWidth = 1.6;
-      } else {
-        ctx.setLineDash([]);
-        ctx.strokeStyle = rgba(state.disp.colors[f.id], 0.1 + 0.18 * clamp(a.carried / 90, 0, 1)); ctx.lineWidth = 1 + 2.2 * clamp(a.carried / 90, 0, 1);
+    const { ctx, us } = map, d = state.data, s = scenario();
+    ctx.setTransform(us.dpr, 0, 0, us.dpr, 0, 0);
+    ctx.clearRect(0, 0, us.w, us.h);
+    us.drawBase(ctx);
+    const z = Math.sqrt(us.zoom), clock = state.clock;
+    // all routes, faint
+    ctx.lineWidth = 0.7; ctx.strokeStyle = "rgba(140,150,230,0.10)";
+    for (const r of Object.values(map.routes)) { ctx.beginPath(); r.pts.forEach((p, j) => (j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); }
+    const flash = clamp(1 - (now - state.changedAt) / 1800, 0, 1);
+    const sizes = d.fleet.map((f) => (2.6 + 4.2 * Math.sqrt(f.capacity / 100)) * z);
+    let up = 0;
+    d.flights.forEach((f, i) => {
+      if (!airborne(f, clock)) return;
+      const r = map.routes[`${f.origin}-${f.dest}`], row = s.flights[i], t = elapsed(f, clock) / f.block;
+      const [x, y, ang] = pointAt(r, t);
+      if (row[0] < 0) { // cancelled: red dashed ghost
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = rgba(RED, 0.55 + 0.3 * Math.sin(now / 200)); ctx.lineWidth = 1.2;
+        ctx.beginPath(); r.pts.forEach((p, j) => (j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = rgba(RED, 0.9); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x - 4, y - 4); ctx.lineTo(x + 4, y + 4); ctx.moveTo(x + 4, y - 4); ctx.lineTo(x - 4, y + 4); ctx.stroke();
+        return;
       }
-      ctx.stroke();
+      up++;
+      const rgb = FLEET_RGB[row[0] % FLEET_RGB.length];
+      // trail from origin to aircraft
+      ctx.strokeStyle = rgba(rgb, 0.28); ctx.lineWidth = 1.1 * z; ctx.beginPath();
+      const tgt = t * r.len; let started = false;
+      for (let j = 0; j < r.pts.length && r.cum[j] <= tgt; j++) { const p = r.pts[j]; if (!started) { ctx.moveTo(p[0], p[1]); started = true; } else ctx.lineTo(p[0], p[1]); }
+      ctx.lineTo(x, y); ctx.stroke();
+      if (row[2] < row[1] - 0.05) { // spilling: red halo
+        ctx.strokeStyle = rgba(RED, 0.75); ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y, sizes[row[0]] + 4, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (flash > 0 && state.changed.has(i)) {
+        ctx.strokeStyle = `rgba(230,255,61,${flash})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, sizes[row[0]] + 7 * (1.4 - flash), 0, Math.PI * 2); ctx.stroke();
+      }
+      drawPlane(ctx, x, y, ang, sizes[row[0]], rgb);
+    });
+    // stations
+    us.drawAirports(ctx, now);
+    for (const st of Object.values(map.st)) {
+      const r = (st.kind === "superhub" ? 7 : st.kind === "regional" ? 4.5 : st.kind === "gateway" ? 2.8 : 2.2) * z;
+      if (st.kind === "superhub") {
+        const n = rampAt(st.code, clock), lim = s.hub_gates && s.hub_gates[st.code];
+        const cap = lim || Math.max(...Object.values(state.data.scenarios.base.kpis.peak_aircraft_on_ground));
+        ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 3 * z; ctx.beginPath(); ctx.arc(st.sx, st.sy, r + 7 * z, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = lim && n >= lim ? C.fuchsia : C.cyan; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.arc(st.sx, st.sy, r + 7 * z, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(n / cap, 0, 1)); ctx.stroke(); ctx.shadowBlur = 0;
+        ctx.font = `700 ${10 * z}px "JetBrains Mono",monospace`; ctx.fillStyle = "#e9fbff";
+        ctx.fillText(`${n} on ramp${lim ? ` / ${lim}` : ""}`, st.sx + r + 12 * z, st.sy + (st.code === "SDF" ? -14 : 22) * z);
+      }
+      ctx.fillStyle = st.kind === "superhub" ? "#fff" : st.kind === "regional" ? C.cyan : st.kind === "feeder" ? C.purple : C.blue;
+      ctx.shadowColor = st.kind === "superhub" ? C.fuchsia : ctx.fillStyle; ctx.shadowBlur = st.kind === "superhub" ? 16 : 6;
+      ctx.beginPath(); ctx.arc(st.sx, st.sy, r * (st.kind === "superhub" ? 1 + 0.2 * Math.sin(now / 420) : 1), 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
     }
-    ctx.setLineDash([]);
-
-    // spokes (+ arrival flashes)
-    for (const st of d.stations) {
-      if (st.hub) continue;
-      const p = map.pos[st.code];
-      let flash = 0;
-      for (const f of d.flights) {
-        if (f.dest !== st.code || s.flights[f.id].fleet === "CANCELLED") continue;
-        const since = elapsed(f, clock) - f.block;
-        if (since >= 0 && since < 30) flash = Math.max(flash, 1 - since / 30);
-      }
-      if (flash > 0) {
-        ctx.beginPath(); ctx.arc(p.x, p.y, 8 + (1 - flash) * 22, 0, Math.PI * 2);
-        ctx.strokeStyle = rgba([34, 228, 255], flash * 0.8); ctx.lineWidth = 2; ctx.stroke();
-      }
-      ctx.save(); ctx.shadowColor = C.cyan; ctx.shadowBlur = 12;
-      ctx.fillStyle = "#0b1020"; ctx.strokeStyle = C.cyan; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
-      ctx.fillStyle = C.ink; ctx.font = "600 11.5px JetBrains Mono, monospace"; ctx.textAlign = "center";
-      ctx.fillText(st.code, p.x, p.y - 13);
-    }
-
-    // hub: gate slots lit by aircraft on the ground (from the MILP's ground variables)
-    const total = d.fleet.reduce((a, f) => a + f.count, 0);
-    const onGround = hubAt(clock), gates = s.hub_gates;
-    const pulse = 0.5 + 0.5 * Math.sin(now / (520 - 30 * onGround));
-    ctx.save(); ctx.shadowColor = C.fuchsia; ctx.shadowBlur = 24 + 14 * pulse;
-    const grd = ctx.createRadialGradient(hub.x, hub.y, 2, hub.x, hub.y, 26);
-    grd.addColorStop(0, "#fff"); grd.addColorStop(0.35, C.fuchsia); grd.addColorStop(1, "rgba(168,85,247,0.05)");
-    ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(hub.x, hub.y, 18 + 4 * pulse, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    for (let i = 0; i < total; i++) {
-      const a0 = -Math.PI / 2 + (i / total) * Math.PI * 2 + 0.05, a1 = a0 + (Math.PI * 2) / total - 0.1;
-      const lit = clamp(onGround - i, 0, 1), over = gates != null && i >= gates;
-      ctx.beginPath(); ctx.arc(hub.x, hub.y, 34, a0, a1);
-      ctx.lineWidth = 6; ctx.lineCap = "round";
-      ctx.strokeStyle = lit > 0 ? rgba([0, 255, 156], 0.25 + 0.75 * lit) : over ? "rgba(255,59,92,0.35)" : "rgba(255,255,255,0.08)";
-      if (lit > 0) { ctx.shadowColor = C.green; ctx.shadowBlur = 12; } else ctx.shadowBlur = 0;
-      ctx.stroke();
-    }
-    ctx.shadowBlur = 0;
-    if (gates != null) {
-      const ag = -Math.PI / 2 + (gates / total) * Math.PI * 2;
-      ctx.strokeStyle = C.gold; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(hub.x + 27 * Math.cos(ag), hub.y + 27 * Math.sin(ag)); ctx.lineTo(hub.x + 44 * Math.cos(ag), hub.y + 44 * Math.sin(ag)); ctx.stroke();
-    }
-    ctx.fillStyle = "#fff"; ctx.font = "700 12px JetBrains Mono, monospace"; ctx.textAlign = "center";
-    ctx.fillText(d.hub, hub.x, hub.y + 56);
-    ctx.fillStyle = C.green; ctx.font = "600 11px JetBrains Mono, monospace";
-    ctx.fillText(`${Math.round(onGround)} on ground${gates != null ? ` · limit ${gates}` : ""}`, hub.x, hub.y + 70);
-
-    // aircraft: one per airborne flight, coloured by the fleet type the MILP assigned
-    map.planes = [];
-    for (const f of d.flights) {
-      if (!airborne(f, clock)) continue;
-      const a = s.flights[f.id], q = curve(f.origin, f.dest), p = elapsed(f, clock) / f.block;
-      const rgb = state.disp.colors[f.id], al = state.disp.alpha[f.id];
-      if (a.fleet === "CANCELLED" && al < 0.05) {
-        const g = bez(q, p);
-        ctx.strokeStyle = rgba(RED, 0.6 + 0.4 * Math.sin(now / 160)); ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.moveTo(g.x - 6, g.y - 6); ctx.lineTo(g.x + 6, g.y + 6); ctx.moveTo(g.x + 6, g.y - 6); ctx.lineTo(g.x - 6, g.y + 6); ctx.stroke();
-        map.planes.push({ f, x: g.x, y: g.y });
-        continue;
-      }
-      // trail
-      for (let k = 0; k < 14; k++) {
-        const t0 = p - k * 0.012;
-        if (t0 < 0) break;
-        const g = bez(q, t0);
-        ctx.fillStyle = rgba(rgb, al * 0.5 * (1 - k / 14));
-        ctx.beginPath(); ctx.arc(g.x, g.y, 2.4 * (1 - k / 14) + 0.6, 0, Math.PI * 2); ctx.fill();
-      }
-      const g = bez(q, p), cap = a.fleet === "CANCELLED" ? 30 : d.fleet[state.fleetIndex[a.fleet]].capacity;
-      const size = 0.75 + 0.75 * Math.sqrt(cap / 90);
-      if (a.carried < a.demand - 0.05) { // spill: demand above the assigned type's capacity
-        ctx.strokeStyle = rgba([168, 85, 247], 0.5 + 0.4 * Math.sin(now / 200)); ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(g.x, g.y, 15 * size, 0, Math.PI * 2); ctx.stroke();
-      }
-      drawPlane(ctx, g.x, g.y, g.ang, size, rgb, Math.max(al, 0.15));
-      map.planes.push({ f, x: g.x, y: g.y });
-    }
-  }
-
-  function hubAt(clock) {
-    const step = state.data.profile_step, hp = state.disp.hub;
-    return hp[clamp(Math.floor(wrap(clock) / step), 0, hp.length - 1)] ?? 0;
+    us.drawLabels(ctx);
+    const bank = clock >= 20 * 60 || clock < 1 * 60 ? "night inbound" : clock < 3 * 60 + 15 ? "hub sort" : clock < 9 * 60 ? "dawn outbound" : clock < 17 * 60 ? "day bank" : "pre-bank";
+    $("clock").innerHTML = `${hhmm(clock)}<small>${bank.toUpperCase()} · ${up} AIRBORNE · HUB LOCAL</small>`;
   }
 
   function onMove(ev) {
-    const r = map.cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
-    const hit = map.planes.find((p) => Math.hypot(p.x - mx, p.y - my) < 16);
-    const tip = $("tip");
-    if (!hit) { tip.style.opacity = 0; return; }
-    const f = hit.f, a = scenario().flights[f.id];
-    tip.innerHTML = `<b>${f.id}</b> ${f.origin} → ${f.dest}<br>${hhmm(f.dep)} – ${hhmm(f.dep + f.block)} · ${f.block} min block<br>` +
-      (a.fleet === "CANCELLED" ? `<span style="color:${C.red}">cancelled by the MILP</span> · ${fmt(a.demand, 1)} t spilled`
-        : `${a.fleet} · carries ${fmt(a.carried, 1)} of ${fmt(a.demand, 1)} t${a.carried < a.demand - 0.05 ? ` · <span style="color:${C.purple}">spill ${fmt(a.demand - a.carried, 1)} t</span>` : ""}`);
-    tip.style.left = `${Math.min(mx + 14, r.width - 230)}px`; tip.style.top = `${my + 12}px`; tip.style.opacity = 1;
-  }
-
-  /* ------------------------------------------------------------------ cost bars, fleet slots */
-  function buildCosts() {
-    const d = state.data, max = Math.max(...d.order.map((n) => d.scenarios[n].kpis.total_cost));
-    $("costs").innerHTML = d.order.map((n) => {
-      const k = d.scenarios[n].kpis;
-      return `<div class="cost-row" data-v="${n}"><span class="lbl">${d.scenarios[n].label}</span>
-        <div class="stack"><span class="op" data-w="${k.operating_cost / max}"></span><span class="sp" data-w="${k.spill_cost / max}"></span><span class="cn" data-w="${k.cancel_cost / max}"></span></div>
-        <span class="val">${fmt(k.total_cost)}</span></div>`;
-    }).join("");
-    document.querySelectorAll(".cost-row").forEach((r) => r.addEventListener("click", () => { stopTour(); setView(r.dataset.v); }));
-    requestAnimationFrame(() => setTimeout(() => document.querySelectorAll(".stack span").forEach((e) => { e.style.width = `${e.dataset.w * 100}%`; }), 120));
-  }
-
-  function renderFleet() {
-    const d = state.data, s = scenario();
-    $("fleet").innerHTML = d.fleet.map((f, i) => {
-      const avail = s.fleet_available[f.name], used = s.kpis.aircraft_used[f.name] ?? 0, rgb = FLEET_RGB[i];
-      const slots = Array.from({ length: f.count }, (_, j) => j >= avail ? `<span class="slot aog" title="aircraft on ground (unavailable)"></span>`
-        : j < used ? `<span class="slot used" style="background:${rgba(rgb, 0.9)};box-shadow:0 0 10px ${rgba(rgb, 0.8)}"></span>` : `<span class="slot"></span>`).join("");
-      return `<div class="fleet-row"><span class="nm" style="color:${rgba(rgb, 1)}">${f.name}</span><div class="slots">${slots}</div><span class="ct">${used}/${avail}</span></div>`;
-    }).join("");
-  }
-
-  /* ------------------------------------------------------------------ hub ground curve (SVG) */
-  const HG = { W: 640, H: 170, L: 30, R: 10, T: 12, B: 22 };
-  let ymaxHub = 1;
-  function buildHub() {
-    const d = state.data, svg = $("hubg");
-    ymaxHub = Math.max(...d.order.map((n) => Math.max(...d.scenarios[n].hub_ground))) + 1;
-    const x = (m) => HG.L + (m / DAY) * (HG.W - HG.L - HG.R), y = (v) => HG.H - HG.B - (v / ymaxHub) * (HG.H - HG.T - HG.B);
-    let g = `<defs><linearGradient id="hgfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${C.green}" stop-opacity=".45"/><stop offset="1" stop-color="${C.green}" stop-opacity="0"/></linearGradient></defs>`;
-    for (let v = 0; v <= ymaxHub; v += 2) g += `<line x1="${HG.L}" x2="${HG.W - HG.R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(140,140,200,.12)"/><text x="${HG.L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-    for (let hr = 0; hr <= 24; hr += 3) g += `<text x="${x(hr * 60)}" y="${HG.H - 5}" text-anchor="middle">${String(hr).padStart(2, "0")}h</text>`;
-    g += `<path id="hgArea" fill="url(#hgfill)"/><path id="hgLine" fill="none" stroke="${C.green}" stroke-width="2.2" style="filter:drop-shadow(0 0 5px ${C.green})"/>`;
-    g += `<g id="hgGate"></g><line id="hgPlay" y1="${HG.T}" y2="${HG.H - HG.B}" stroke="${C.cyan}" stroke-width="1.5" style="filter:drop-shadow(0 0 6px ${C.cyan})"/>`;
-    svg.innerHTML = g;
-    Object.assign(HG, { x, y });
-  }
-  function drawHub() {
-    const hp = state.disp.hub, step = state.data.profile_step;
-    let path = "";
-    hp.forEach((v, i) => { const X = HG.x(i * step), Y = HG.y(v); path += i ? `H${X.toFixed(1)}V${Y.toFixed(1)}` : `M${X.toFixed(1)},${Y.toFixed(1)}`; });
-    $("hgLine").setAttribute("d", path);
-    $("hgArea").setAttribute("d", `${path}V${HG.y(0)}H${HG.x(0)}Z`);
-    const px = HG.x(wrap(state.clock));
-    $("hgPlay").setAttribute("x1", px); $("hgPlay").setAttribute("x2", px);
-  }
-  function renderGate() {
-    const s = scenario(), g = $("hgGate");
-    g.innerHTML = s.hub_gates == null ? "" :
-      `<line x1="${HG.L}" x2="${HG.W - HG.R}" y1="${HG.y(s.hub_gates)}" y2="${HG.y(s.hub_gates)}" stroke="${C.gold}" stroke-dasharray="6 5" stroke-width="1.6"/>` +
-      `<text x="${HG.W - HG.R}" y="${HG.y(s.hub_gates) - 5}" text-anchor="end" style="fill:${C.gold}">gate limit ${s.hub_gates}</text>`;
-    $("hubSub").textContent = `${s.label} · peak ${s.kpis.peak_aircraft_on_ground_at_hub}`;
-  }
-
-  /* ------------------------------------------------------------------ gantt (canvas) */
-  const gantt = { rows: [] };
-  function layoutGantt() {
-    const cv = $("gantt"), d = state.data, dpr = Math.min(2, devicePixelRatio || 1);
-    gantt.rows = d.flights.slice().sort((a, b) => a.id.localeCompare(b.id));
-    const rowH = 13, w = cv.getBoundingClientRect().width, h = gantt.rows.length * rowH + 26;
-    cv.style.height = `${h}px`; cv.width = w * dpr; cv.height = h * dpr;
-    Object.assign(gantt, { cv, ctx: cv.getContext("2d"), w, h, dpr, rowH, L: 82, R: 8 });
-  }
-  function drawGantt(now) {
-    const { ctx, w, h, dpr, rowH, L, R } = gantt, s = scenario(), base = state.data.scenarios.base;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-    const x = (m) => L + (m / DAY) * (w - L - R);
-    ctx.font = "10.5px JetBrains Mono, monospace"; ctx.textAlign = "center";
-    for (let hr = 0; hr <= 24; hr += 2) {
-      ctx.strokeStyle = "rgba(140,140,200,.1)"; ctx.beginPath(); ctx.moveTo(x(hr * 60), 0); ctx.lineTo(x(hr * 60), h - 18); ctx.stroke();
-      ctx.fillStyle = C.muted; ctx.fillText(`${String(hr).padStart(2, "0")}h`, x(hr * 60), h - 5);
-    }
-    gantt.rows.forEach((f, i) => {
-      const y = i * rowH + 2, a = s.flights[f.id], rgb = state.disp.colors[f.id], cancelled = a.fleet === "CANCELLED";
-      const changed = base.flights[f.id].fleet !== a.fleet, live = airborne(f, state.clock);
-      ctx.fillStyle = changed ? C.gold : C.muted; ctx.textAlign = "right"; ctx.fillText(f.id, L - 8, y + rowH - 3);
-      const segs = f.dep + f.block > DAY ? [[f.dep, DAY], [0, f.dep + f.block - DAY]] : [[f.dep, f.dep + f.block]];
-      for (const [s0, s1] of segs) {
-        const bx = x(s0), bw = Math.max(2, x(s1) - x(s0));
-        ctx.save();
-        if (cancelled) {
-          ctx.strokeStyle = rgba(RED, 0.9); ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2; ctx.strokeRect(bx, y + 1, bw, rowH - 4);
-        } else {
-          ctx.shadowColor = rgba(rgb, 0.9); ctx.shadowBlur = live ? 14 : 4;
-          ctx.fillStyle = rgba(rgb, live ? 1 : 0.72); ctx.fillRect(bx, y + 1, bw, rowH - 4);
-        }
-        if (changed) { ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.strokeStyle = C.gold; ctx.lineWidth = 1.4; ctx.strokeRect(bx - 1, y, bw + 2, rowH - 2); }
-        ctx.restore();
-      }
+    const r = map.cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, tip = $("tip"), d = state.data, s = scenario();
+    let best = null, bd = 12;
+    d.flights.forEach((f, i) => {
+      if (!airborne(f, state.clock)) return;
+      const [px, py] = pointAt(map.routes[`${f.origin}-${f.dest}`], elapsed(f, state.clock) / f.block);
+      const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = { type: "f", i }; }
     });
-    const px = x(wrap(state.clock));
-    ctx.save(); ctx.strokeStyle = C.cyan; ctx.lineWidth = 1.6; ctx.shadowColor = C.cyan; ctx.shadowBlur = 10;
-    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h - 18); ctx.stroke(); ctx.restore();
+    if (!best) for (const st of Object.values(map.st)) { const dd = Math.hypot(st.sx - x, st.sy - y); if (dd < 9) best = { type: "s", st }; }
+    if (!best) { tip.style.opacity = 0; return; }
+    let html;
+    if (best.type === "f") {
+      const f = d.flights[best.i], row = s.flights[best.i], ft = row[0] >= 0 ? d.fleet[row[0]] : null;
+      html = `<b>${f.id}</b> · ${f.bank} bank<br>${f.origin} ${hhmm(f.dep)} → ${f.dest} ${hhmm(f.dep + f.block)}<br>` +
+        (ft ? `${ft.name} (${ft.capacity} t)` : `<span style="color:#ff3b5c">CANCELLED</span>`) +
+        `<br>${row[1].toFixed(1)} t offered (${M((row[1] * 1000) / d.meta.kg_per_piece)} pieces, ${pct(f.share_1da, 0)} 1DA)` +
+        (row[2] < row[1] - 0.05 ? `<br><span style="color:#ff3b5c">spills ${(row[1] - row[2]).toFixed(1)} t</span>` : "");
+    } else {
+      const st = best.st, apt = d.airports.find((a) => a.code === st.code);
+      html = `<b>${st.code}</b> · ${st.name}<br>${st.kind}${apt && apt.rank ? ` · FAA CY2023 cargo rank #${apt.rank}` : ""}` +
+        (st.kind === "superhub" ? `<br>${rampAt(st.code, state.clock)} aircraft on the ramp at ${hhmm(state.clock)}` : "");
+    }
+    tip.innerHTML = html; tip.style.opacity = 1;
+    tip.style.left = `${Math.min(x + 14, r.width - 270)}px`; tip.style.top = `${Math.max(4, y - 10)}px`;
   }
 
-  /* ------------------------------------------------------------------ explainer */
+  /* ------------------------------------------------------------------ panels */
+  function buildCosts() {
+    const d = state.data, mx = Math.max(...d.order.map((k) => d.scenarios[k].kpis.total_cost));
+    $("costs").innerHTML = d.order.map((k) => {
+      const s = d.scenarios[k], q = s.kpis;
+      const w = (v) => `${(v / mx) * 100}%`;
+      return `<div class="cost-row" data-view="${k}"><span class="lbl">${s.label}</span><div class="stack">` +
+        `<span class="op" style="width:${w(q.operating_cost)}"></span><span class="sp" style="width:${w(q.spill_cost)}"></span><span class="cn" style="width:${w(q.cancel_cost)}"></span></div>` +
+        `<span class="val">${M(q.total_cost)}</span></div>`;
+    }).join("");
+    document.querySelectorAll(".cost-row").forEach((el) => el.addEventListener("click", () => { stopTour(); setView(el.dataset.view); }));
+  }
+  function renderFleet() {
+    const d = state.data, s = scenario(), mx = Math.max(...d.fleet.map((f) => f.count));
+    $("fleet").innerHTML = d.fleet.map((f, i) => {
+      const avail = s.fleet_available[f.name], used = s.kpis.aircraft_used[f.name] || 0, col = rgba(FLEET_RGB[i], 1);
+      return `<div class="fbar"><span class="nm" style="color:${col}">${f.name}</span><div class="ftrack">` +
+        `<div class="av" style="width:${(avail / mx) * 100}%"></div><div class="og" style="left:${(avail / mx) * 100}%;width:${((f.count - avail) / mx) * 100}%"></div>` +
+        `<div class="us" style="width:${(used / mx) * 100}%;background:${col};box-shadow:0 0 10px ${col}"></div></div><span class="ct">${used} / ${avail}${f.count > avail ? ` <span style="color:#ff3b5c">−${f.count - avail}</span>` : ""}</span></div>`;
+    }).join("");
+  }
+  const HG = { W: 640, H: 190, L: 30, R: 10, T: 12, B: 22 };
+  function buildHub() {
+    const d = state.data, s = scenario(), svg = $("hubg");
+    const ymax = Math.max(10, ...Object.values(d.scenarios).flatMap((x) => Object.values(x.hub_ground).flat())) * 1.1;
+    const X = (m) => HG.L + (m / DAY) * (HG.W - HG.L - HG.R), Y = (v) => HG.T + (1 - v / ymax) * (HG.H - HG.T - HG.B);
+    let g = "";
+    for (let h = 0; h <= 24; h += 4) g += `<line x1="${X(h * 60)}" x2="${X(h * 60)}" y1="${HG.T}" y2="${HG.H - HG.B}" stroke="rgba(140,140,200,.1)"/><text x="${X(h * 60)}" y="${HG.H - 6}" text-anchor="middle">${String(h).padStart(2, "0")}:00</text>`;
+    for (let v = 0; v <= ymax; v += 10) g += `<text x="${HG.L - 5}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+    const cols = { SDF: C.fuchsia, MEM: C.cyan };
+    for (const [hub, prof] of Object.entries(s.hub_ground)) {
+      const pts = prof.map((v, i) => `${X(i * d.profile_step)},${Y(v)}`).join(" ");
+      g += `<polyline points="${pts}" fill="none" stroke="${cols[hub] || C.green}" stroke-width="2" style="filter:drop-shadow(0 0 4px ${cols[hub] || C.green})"/>`;
+      g += `<text x="${HG.W - HG.R}" y="${HG.T + 10 + (hub === "MEM" ? 13 : 0)}" text-anchor="end" fill="${cols[hub]}">${hub} peak ${Math.max(...prof)}</text>`;
+    }
+    for (const [hub, lim] of Object.entries(s.hub_gates || {})) {
+      g += `<line x1="${HG.L}" x2="${HG.W - HG.R}" y1="${Y(lim)}" y2="${Y(lim)}" stroke="${C.lime}" stroke-dasharray="5 4"/><text x="${X(720)}" y="${Y(lim) - 4}" text-anchor="middle" fill="${C.lime}">${hub} ramp limit ${lim}</text>`;
+    }
+    g += `<line id="hubCursor" y1="${HG.T}" y2="${HG.H - HG.B}" stroke="#fff" stroke-opacity=".6"/>`;
+    svg.innerHTML = g;
+    HG.X = X;
+    $("hubSub").textContent = "from the MILP's ground-arc variables";
+  }
+  const AB = { data: null };
+  function buildAirborne() {
+    const d = state.data, s = scenario(), step = 5, n = DAY / step;
+    const series = d.fleet.map(() => new Array(n).fill(0));
+    d.flights.forEach((f, i) => {
+      const k = s.flights[i][0]; if (k < 0) return;
+      for (let m = 0; m < f.block; m += step) series[k][Math.floor(wrap(f.dep + m) / step)] += 1;
+    });
+    AB.data = series; AB.max = Math.max(1, ...Object.values(d.scenarios).map(() => 0), ...series[0].map((_, j) => series.reduce((a, sr) => a + sr[j], 0)));
+  }
+  function drawAirborne() {
+    const cv = $("airborne"), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    if (cv.width !== Math.round(r.width * dpr)) { cv.width = r.width * dpr; cv.height = r.height * dpr; }
+    const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
+    const series = AB.data, n = series[0].length, W = r.width, H = r.height - 16;
+    const base = new Array(n).fill(0), mx = AB.max * 1.08;
+    series.forEach((sr, k) => {
+      ctx.beginPath();
+      for (let j = 0; j < n; j++) ctx.lineTo((j / (n - 1)) * W, H - ((base[j] + sr[j]) / mx) * H);
+      for (let j = n - 1; j >= 0; j--) ctx.lineTo((j / (n - 1)) * W, H - (base[j] / mx) * H);
+      ctx.closePath(); ctx.fillStyle = rgba(FLEET_RGB[k], 0.7); ctx.fill();
+      for (let j = 0; j < n; j++) base[j] += sr[j];
+    });
+    ctx.fillStyle = C.muted; ctx.font = '10px "JetBrains Mono",monospace';
+    for (let h = 0; h <= 24; h += 4) ctx.fillText(`${String(h).padStart(2, "0")}:00`, clamp((h / 24) * W - 14, 0, W - 34), r.height - 3);
+    const cx = (wrap(state.clock) / DAY) * W;
+    ctx.strokeStyle = "#fff"; ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke(); ctx.globalAlpha = 1;
+    const now = base[Math.floor((wrap(state.clock) / DAY) * (n - 1))];
+    ctx.fillStyle = "#fff"; ctx.fillText(`${now} airborne`, clamp(cx + 5, 0, W - 80), 12);
+  }
+
   let typeTimer = null;
   function typeExplanation() {
-    clearInterval(typeTimer);
-    const s = scenario(), k = s.kpis, el = $("expl");
-    const text = s.explanation ?? [
-      `- Base plan: ${state.data.flights.length} flights, all flown; total cost ${fmt(k.total_cost)} per day.`,
-      `- Operating ${fmt(k.operating_cost)}, spill ${fmt(k.spill_cost)}; demand captured ${pct(k.demand_captured)}.`,
-      `- Aircraft tied up: ${Object.entries(k.aircraft_used).map(([n, v]) => `${v}x ${n}`).join(", ")}.`,
-      `- Peak ${k.peak_aircraft_on_ground_at_hub} aircraft on the ground at the hub during the sort.`,
-      "- Pick a what-if above to see what the optimizer changes and why.",
-    ].join("\n");
-    $("explSub").textContent = s.explanation ? "offline template from explain.py · Grok writes this when XAI_API_KEY is set" : "plan summary";
-    if (reduceMotion) { el.textContent = text; return; }
+    const s = scenario(), out = $("expl"), k = s.kpis;
+    const text = s.explanation || `- Base plan: ${state.data.flights.length} sections, total cost ${M(k.total_cost)} per day.\n` +
+      `- ${M(k.piece_legs_carried)} piece-legs carried (${pct(k.demand_captured, 1)} of tons offered); Next-Day Air spilled ${M(k.piece_legs_spilled_1da)}, 2-Day Air spilled ${M(k.piece_legs_spilled_2da)}.\n` +
+      `- Aircraft in use: ${Object.entries(k.aircraft_used).map(([n, v]) => `${v}× ${n}`).join(", ")}.\n` +
+      `- Peak aircraft on the ramp: ${Object.entries(k.peak_aircraft_on_ground).map(([h, v]) => `${h} ${v}`).join(", ")}.\n` +
+      "- Pick a scenario to see what the MILP changes and why.";
+    $("explSub").textContent = `${s.label} · ${state.data.meta.explainer}`;
+    clearTimeout(typeTimer);
+    if (reduceMotion) { out.textContent = text; return; }
     let i = 0;
-    typeTimer = setInterval(() => {
-      i = Math.min(text.length, i + 3);
-      el.innerHTML = `${text.slice(0, i).replace(/</g, "&lt;")}<span class="cursor"></span>`;
-      if (i >= text.length) clearInterval(typeTimer);
-    }, 16);
-  }
-
-  /* ------------------------------------------------------------------ static bits per view */
-  function renderStatic() {
-    const s = scenario();
-    $("mapSub").textContent = `${s.label} · 24h cyclic day · idle hours fast-forward`;
-    renderFleet(); renderGate();
+    const step = () => {
+      i = Math.min(text.length, i + 4);
+      out.innerHTML = `${text.slice(0, i).replace(/&/g, "&amp;").replace(/</g, "&lt;")}<span class="cursor"></span>`;
+      if (i < text.length) typeTimer = setTimeout(step, 14);
+    };
+    step();
   }
 
   /* ------------------------------------------------------------------ controls */
   let tourTimer = null;
   function stopTour() { clearInterval(tourTimer); tourTimer = null; $("tour").classList.remove("on"); $("status").textContent = ""; }
-  function tour(interval = 4500) {
-    if (tourTimer) return stopTour();
-    $("tour").classList.add("on");
-    const order = state.data.order;
-    let i = order.indexOf(state.view);
-    const next = () => { i = (i + 1) % order.length; setView(order[i]); $("status").textContent = `tour · ${scenario().label}`; };
-    $("status").textContent = `tour · ${scenario().label}`;
-    tourTimer = setInterval(next, interval);
+  function tour(interval = Number(params.get("interval")) || 5000) {
+    stopTour(); $("tour").classList.add("on");
+    const seq = state.data.order; let i = 0;
+    const step = () => { const k = seq[i % seq.length]; setView(k); $("status").textContent = `tour · ${scenario(k).label}`; i++; };
+    step(); tourTimer = setInterval(step, interval);
   }
   function buildControls() {
     const d = state.data;
-    $("scenarioButtons").innerHTML = d.order.map((n) => `<button type="button" data-v="${n}">${d.scenarios[n].label}</button>`).join("");
-    document.querySelectorAll("#scenarioButtons button").forEach((b) => b.addEventListener("click", () => { stopTour(); setView(b.dataset.v); }));
-    $("speed").innerHTML = [1, 2, 4].map((v) => `<button type="button" data-s="${v}" class="${v === 1 ? "on" : ""}">${v}×</button>`).join("");
+    $("scenarioButtons").innerHTML = d.order.map((k) => `<button type="button" data-view="${k}">${d.scenarios[k].label}</button>`).join("");
+    document.querySelectorAll("#scenarioButtons button").forEach((b) => b.addEventListener("click", () => { stopTour(); setView(b.dataset.view); }));
+    $("speed").innerHTML = [20, 40, 90].map((v) => `<button type="button" data-v="${v}" class="${v === state.speed ? "on" : ""}">${v}×</button>`).join("");
     document.querySelectorAll("#speed button").forEach((b) => b.addEventListener("click", () => {
-      state.speed = +b.dataset.s; document.querySelectorAll("#speed button").forEach((x) => x.classList.toggle("on", x === b));
+      state.speed = Number(b.dataset.v); document.querySelectorAll("#speed button").forEach((x) => x.classList.toggle("on", x === b));
     }));
     $("pause").addEventListener("click", () => { state.paused = !state.paused; $("pause").textContent = state.paused ? "▶ Play" : "❚❚ Pause"; });
-    $("tour").addEventListener("click", () => tour());
-    $("map").addEventListener("mousemove", onMove);
-    $("map").addEventListener("mouseleave", () => { $("tip").style.opacity = 0; });
-    $("chipSolver").textContent = d.meta.solver;
-    $("chipFlights").textContent = `${d.flights.length} flights · ${d.stations.length - 1} spokes · ${d.fleet.reduce((a, f) => a + f.count, 0)} aircraft`;
-    $("legend").innerHTML = d.fleet.map((f, i) => `<span class="lg pl" style="background:${rgba(FLEET_RGB[i], 1)};box-shadow:0 0 8px ${rgba(FLEET_RGB[i], 1)}"></span>${f.name} (${f.capacity} t)`).join(" ") +
-      `<span class="legend-sep"></span><span class="lg cx"></span>cancelled<span class="legend-sep"></span>purple ring = spill · hub ring = aircraft on ground`;
+    $("tour").addEventListener("click", () => ($("tour").classList.contains("on") ? stopTour() : tour()));
+    $("legend").innerHTML = d.fleet.map((f, i) => `<span class="lg-pl" style="color:${rgba(FLEET_RGB[i], 1)}">✈</span>${f.name} (${f.capacity} t)`).join(" ") +
+      ` <span class="legend-sep"></span><span style="color:#ff3b5c">◯</span> spilling <span style="color:#ff3b5c">✕</span> cancelled <span class="legend-sep"></span>ring = aircraft on the ramp · lime pulse = re-fleeted vs previous view` +
+      ` <span class="legend-sep"></span><span class="hint">1 minute of schedule per 1/${state.speed} s · scroll to zoom · drag to pan</span>`;
   }
 
-  /* ------------------------------------------------------------------ main loop */
-  // Clock speed: 45 schedule-minutes per second while anything flies within ±20 min, 7× faster otherwise.
-  function advance(dt) {
-    if (state.paused) return;
-    const busy = state.data.flights.some((f) => { const e = wrap(state.clock - f.dep + 20); return e < f.block + 40; });
-    state.ff = !busy;
-    state.clock = wrap(state.clock + dt * 45 * state.speed * (busy ? 1 : 7));
-  }
-  let lastTs = 0;
-  function frame(ts) {
-    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
-    lastTs = ts;
-    advance(dt);
-    stepTransition(ts);
-    drawMap(ts); drawGantt(ts); drawHub(); updateKpis();
-    $("clock").innerHTML = `${hhmm(state.clock)}<small class="${state.ff ? "ff" : ""}">${state.ff ? "⏩ fast-forward · nothing airborne" : "schedule time"}</small>`;
-    requestAnimationFrame(frame);
-  }
-
+  /* ------------------------------------------------------------------ boot */
   async function main() {
-    const res = await fetch("data/skyforge.json");
-    state.data = await res.json();
-    state.data.fleet.forEach((f, i) => { state.fleetIndex[f.name] = i; });
-    if (!reduceMotion) startRain();
-    buildKpis(); buildControls(); buildCosts(); buildHub();
-    layoutMap(); layoutGantt();
-    addEventListener("resize", () => { layoutMap(); layoutGantt(); });
-    const v = params.get("scenario");
-    setView(v && state.data.scenarios[v] ? v : "base", true);
-    if (params.get("t")) state.clock = wrap(+params.get("t"));
+    startRain();
+    const [data, basemap] = await Promise.all([
+      fetch("data/skyforge.json", { cache: "no-cache" }).then((r) => r.json()),
+      window.USMap.load("assets/geo/us-states.json"),
+    ]);
+    state.data = data;
+    const d = data;
+    $("chipSolver").textContent = `solver: ${d.meta.solver}`;
+    $("chipFlights").textContent = `${d.flights.length} sections · ${Object.keys(d.routes).length} routes`;
+    buildKpis(); buildControls(); buildCosts();
+    map.cv = $("map"); map.ctx = map.cv.getContext("2d");
+    const radius = { superhub: 16, regional: 9, gateway: 5, feeder: 4 };
+    map.us = window.USMap.create(map.cv, basemap, d.airports, { onChange: () => { if (map.us) computeScreen(); }, nodeRadius: (a) => radius[a.role] ?? 2 });
+    computeScreen();
+    const byCode = Object.fromEntries(d.airports.map((a) => [a.code, a]));
+    $("zoomSoCal").addEventListener("click", () => map.us.zoomTo(byCode.ONT.x - 4, byCode.ONT.y + 2, 3.2));
+    $("zoomEast").addEventListener("click", () => map.us.zoomTo(byCode.PHL.x - 10, byCode.PHL.y + 10, 2.4));
+    $("zoomReset").addEventListener("click", () => map.us.reset());
+    map.cv.addEventListener("mousemove", onMove);
+    map.cv.addEventListener("mouseleave", () => { $("tip").style.opacity = 0; });
+    const start = d.scenarios[params.get("view")] ? params.get("view") : "base";
+    state.view = start;
+    setView(start);
+    if (params.get("zoom") === "socal") $("zoomSoCal").click();
+    if (params.get("demo") === "tour") tour();
+    let last = performance.now();
+    const frame = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!state.paused && !reduceMotion) state.clock = wrap(state.clock + dt * state.speed);
+      stepTransition(now);
+      drawMap(now);
+      drawAirborne();
+      const cur = document.getElementById("hubCursor");
+      if (cur && HG.X) { const x = HG.X(wrap(state.clock)); cur.setAttribute("x1", x); cur.setAttribute("x2", x); }
+      requestAnimationFrame(frame);
+    };
     requestAnimationFrame(frame);
-    if (params.get("demo") === "tour") tour(+params.get("interval") || 4500);
-    setTimeout(() => { window.__skyforgeReady = true; }, 400);
+    window.__skyforge = { state, map };
+    window.__skyforgeReady = true;
   }
-  main().catch((e) => { console.error(e); document.body.insertAdjacentHTML("beforeend", `<p style="color:#ff3b5c;padding:20px">Failed to load data/skyforge.json: ${e}</p>`); });
+  main().catch((err) => { document.body.insertAdjacentHTML("beforeend", `<p style="color:#ff2bd6;padding:20px">Failed to load data: ${err}</p>`); console.error(err); });
 })();

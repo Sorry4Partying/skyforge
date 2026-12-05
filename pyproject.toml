@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "skyforge"
-version = "0.2.0"
-description = "Air network planning with a fleet-assignment MILP and Grok-explained trade-offs."
+version = "0.3.0"
+description = "Continental US air network planning: a time-space fleet-assignment MILP, product-aware spill, ramp limits and Grok-explained trade-offs."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

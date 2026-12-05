@@ -1,12 +1,16 @@
-"""Charts for SkyForge (matplotlib, headless): schedule Gantt, scenario costs, fleet utilization.
+"""Charts for SkyForge (matplotlib, headless): network map, bank timeline, scenario costs, fleet use.
 
-Run ``skyforge report --out docs/img``. Every figure comes from a live solve of the
-fleet-assignment MILP on the synthetic schedule.
+Run ``skyforge report --out docs/img``. Every figure comes from a live solve of the fleet-assignment
+MILP on the synthetic schedule. Maps use the vendored contiguous-US basemap (Albers equal-area).
 """
 
 from __future__ import annotations
 
+import json
+from functools import cache
+from importlib import resources
 from pathlib import Path
+from typing import Any
 
 import matplotlib
 
@@ -15,23 +19,30 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.collections import LineCollection  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
-from matplotlib.patches import Patch  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 
 from .assign import AssignmentResult  # noqa: E402
-from .schedule import DAY, FleetType, Schedule  # noqa: E402
+from .geo import projected_arc  # noqa: E402
+from .schedule import DAY, KG_PER_PIECE, FleetType, Schedule  # noqa: E402
 
-INK = "#1f2933"
-MUTED = "#7b8794"
-FLEET_COLORS = ["#1d4ed8", "#0d9488", "#f59e0b", "#9333ea", "#dc2626"]
-COST_COLORS = {"operating_cost": "#334e68", "spill_cost": "#f0b429", "cancel_cost": "#d64545"}
+BG = "#05060c"
+INK = "#e8ecff"
+MUTED = "#8a90b2"
+FLEET_COLORS = ["#ff2bd6", "#22e4ff", "#00ff9c", "#e6ff3d", "#a855f7"]
+COST_COLORS = {"operating_cost": "#2f7bff", "spill_cost": "#a855f7", "cancel_cost": "#ff2bd6"}
 
 plt.rcParams.update(
     {
         "font.family": "DejaVu Sans",
         "font.size": 10,
-        "axes.edgecolor": "#cbd2d9",
+        "figure.facecolor": BG,
+        "axes.facecolor": BG,
+        "savefig.facecolor": BG,
+        "axes.edgecolor": "#2a2f55",
         "axes.labelcolor": INK,
+        "text.color": INK,
         "axes.titleweight": "bold",
         "axes.titlesize": 12,
         "axes.spines.top": False,
@@ -43,55 +54,113 @@ plt.rcParams.update(
 )
 
 
+def millions(v: float, _pos: int | None = None) -> str:
+    if abs(v) >= 1e6:
+        return f"{v / 1e6:.2f}M"
+    if abs(v) >= 1e3:
+        return f"{v / 1e3:.0f}k"
+    return f"{v:,.0f}"
+
+
 def _colors(fleet: tuple[FleetType, ...]) -> dict[str, str]:
     return {f.name: FLEET_COLORS[i % len(FLEET_COLORS)] for i, f in enumerate(fleet)}
 
 
-def fig_schedule(schedule: Schedule, result: AssignmentResult, fleet: tuple[FleetType, ...]) -> Figure:
-    """Gantt of the daily schedule: one row per spoke, bars coloured by assigned fleet type."""
+@cache
+def _basemap() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(resources.files("skyforge").joinpath("data/us_states.json").read_text())
+    return data
+
+
+def fig_network(schedule: Schedule, result: AssignmentResult, fleet: tuple[FleetType, ...]) -> Figure:
+    """US map of the night network: one arc per route, coloured by the largest fleet type assigned."""
+    geo = _basemap()
     colors = _colors(fleet)
-    spokes = sorted({f.origin if f.dest == schedule.hub else f.dest for f in schedule.flights}, reverse=True)
-    row = {s: i for i, s in enumerate(spokes)}
-    fig, ax = plt.subplots(figsize=(11, 5.2))
+    order = {f.name: i for i, f in enumerate(fleet)}
+    fig, ax = plt.subplots(figsize=(11, 7))
+    for s in geo["states"]:
+        for ring in s["rings"]:
+            xy = np.asarray(ring).reshape(-1, 2)
+            ax.plot(xy[:, 0], xy[:, 1], color="#22e4ff", lw=0.35, alpha=0.35)
+    for ring in geo["nation"]:
+        xy = np.asarray(ring).reshape(-1, 2)
+        ax.fill(xy[:, 0], xy[:, 1], color="#0d0f24", zorder=0)
+        ax.plot(xy[:, 0], xy[:, 1], color="#a855f7", lw=0.9)
+    routes: dict[tuple[str, str], tuple[float, str]] = {}
     for f in schedule.flights:
-        spoke = f.origin if f.dest == schedule.hub else f.dest
-        fleet_name = result.assignment.get(f.id, "?")
-        cancelled = fleet_name == "CANCELLED"
-        y = row[spoke] + (0.18 if f.dest == schedule.hub else -0.18)
-        segments = [(f.dep, f.block)] if f.arr <= DAY else [(f.dep, DAY - f.dep), (0, f.arr - DAY)]
-        for start, dur in segments:
-            ax.broken_barh(
-                [(start / 60, dur / 60)],
-                (y - 0.15, 0.3),
-                facecolors="white" if cancelled else colors.get(fleet_name, MUTED),
-                edgecolor="#d64545" if cancelled else "white",
-                hatch="////" if cancelled else None,
-                linewidth=1,
+        key = (min(f.origin, f.dest), max(f.origin, f.dest))
+        a = result.assignment.get(f.id, "CANCELLED")
+        tons, best = routes.get(key, (0.0, "CANCELLED"))
+        if a != "CANCELLED" and (best == "CANCELLED" or order[a] < order[best]):
+            best = a
+        routes[key] = (tons + f.demand, best)
+    tmax = max(t for t, _ in routes.values())
+    segs, widths, cols = [], [], []
+    for (o, d), (tons, best) in routes.items():
+        so, sd = schedule.stations[o], schedule.stations[d]
+        segs.append(projected_arc(so.lon, so.lat, sd.lon, sd.lat, 16))
+        widths.append(0.4 + 3.2 * np.sqrt(tons / tmax))
+        cols.append(colors.get(best, "#ff3c78"))
+    ax.add_collection(LineCollection(segs, linewidths=widths, colors=cols, alpha=0.7, zorder=2))
+    size = {"superhub": 160, "regional": 70, "gateway": 18, "feeder": 10}
+    for s in schedule.stations.values():
+        ax.scatter(s.x, s.y, s=size[s.kind], c="#ffffff" if s.kind == "superhub" else "#22e4ff", zorder=4)
+        if s.kind != "feeder":
+            ax.annotate(
+                s.code,
+                (s.x, s.y),
+                xytext=(4, 4),
+                textcoords="offset points",
+                fontsize=8.5 if s.kind in ("superhub", "regional") else 6.5,
+                fontweight="bold" if s.kind in ("superhub", "regional") else "normal",
+                color=INK,
+                zorder=5,
             )
-        cap = next((ft.capacity for ft in fleet if ft.name == fleet_name), 0.0)
-        label = f"{f.demand:.0f}t" + (" !" if f.demand > cap and not cancelled else "")
-        ax.text(
-            (f.dep + f.block / 2) / 60 % 24,
-            y,
-            label,
-            ha="center",
-            va="center",
-            fontsize=7,
-            color="white" if not cancelled else "#d64545",
-        )
-    ax.set_yticks(range(len(spokes)), [f"{s}  (in / out)" for s in spokes])
-    ax.set_xlim(0, 24)
-    ax.xaxis.set_major_locator(matplotlib.ticker.MultipleLocator(2))
-    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{int(v):02d}:00"))
-    ax.set_xlabel("Time of day (bars: upper = spoke→hub, lower = hub→spoke; '!' = demand above capacity)")
-    ax.grid(axis="x", color="#eef0f2")
+    w, h = geo["frame"]
+    ax.set_xlim(0, w)
+    ax.set_ylim(h, 0)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    handles = [Line2D([0], [0], color=c, lw=3, label=n) for n, c in colors.items()]
+    ax.legend(handles=handles, frameon=False, loc="lower left", fontsize=8.5, labelcolor=INK)
     ax.set_title(
-        f"Daily schedule and optimal fleet assignment ({result.scenario}): {len(schedule.flights)} flights", loc="left"
+        f"Daily schedule ({result.scenario}): {len(schedule.flights)} flights, "
+        f"{millions(result.tons_carried * 1000 / KG_PER_PIECE)} piece-legs carried (synthetic)",
+        loc="left",
     )
-    handles = [Patch(color=c, label=n) for n, c in colors.items()]
-    handles.append(Patch(facecolor="white", edgecolor="#d64545", hatch="////", label="Cancelled"))
-    ax.legend(handles=handles, loc="upper center", ncol=len(handles), frameon=False, bbox_to_anchor=(0.5, -0.13))
-    fig.text(0.01, 0.005, "Synthetic schedule and generic fleet types.", fontsize=8, color=MUTED)
+    fig.tight_layout()
+    return fig
+
+
+def fig_banks(schedule: Schedule, result: AssignmentResult, fleet: tuple[FleetType, ...]) -> Figure:
+    """Aircraft airborne by fleet type through the day, plus aircraft on the ground at each super-hub."""
+    colors = _colors(fleet)
+    t = np.arange(0, DAY, 5)
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
+    bottom = np.zeros(len(t))
+    for ft in fleet:
+        airborne = np.zeros(len(t))
+        for f in schedule.flights:
+            if result.assignment.get(f.id) != ft.name:
+                continue
+            d0, d1 = f.dep, f.dep + f.block
+            airborne += ((t >= d0) & (t < d1)) | ((t + DAY >= d0) & (t + DAY < d1))
+        ax1.fill_between(t / 60, bottom, bottom + airborne, color=colors[ft.name], alpha=0.75, label=ft.name, lw=0)
+        bottom += airborne
+    ax1.set_ylabel("Aircraft airborne")
+    ax1.legend(frameon=False, ncols=len(fleet), fontsize=8.5, loc="upper center")
+    ax1.set_title("Banks: night inbound, sort, dawn outbound, day bank", loc="left")
+    for hub, prof in result.hub_ground_profile.items():
+        xs = [m / 60 for m, _ in prof] + [24]
+        ys = [n for _, n in prof] + [prof[-1][1]]
+        ax2.step(xs, ys, where="post", label=hub, lw=1.8, color="#ff2bd6" if hub == "SDF" else "#22e4ff")
+    ax2.set_ylabel("On the ground")
+    ax2.set_xlabel("Time of day (hub local)")
+    ax2.legend(frameon=False, fontsize=8.5)
+    ax2.xaxis.set_major_locator(matplotlib.ticker.MultipleLocator(2))
+    ax2.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{int(v):02d}:00"))
+    for ax in (ax1, ax2):
+        ax.grid(alpha=0.12)
     fig.tight_layout()
     return fig
 
@@ -108,15 +177,15 @@ def fig_scenario_costs(results: list[AssignmentResult]) -> Figure:
         ax.text(
             i,
             bottom[i],
-            f"{r.total_cost:,.0f}\n{r.load_factor_capture:.1%} carried",
+            f"{millions(r.total_cost)}\n{r.load_factor_capture:.1%} carried",
             ha="center",
             va="bottom",
             fontsize=8.5,
             color=INK,
         )
     ax.set_ylabel("Daily cost (synthetic units)")
-    ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-    ax.set_ylim(0, float(np.max(bottom)) * 1.18)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(millions))
+    ax.set_ylim(0, float(np.max(bottom)) * 1.2)
     ax.set_title("What each disruption costs: operating vs spill vs cancellations", loc="left")
     ax.legend(frameon=False, loc="upper left", ncol=3)
     fig.tight_layout()
@@ -161,14 +230,15 @@ def write_report(
 ) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
     figs = {
-        "schedule": fig_schedule(schedule, results[0], fleet),
+        "network": fig_network(schedule, results[0], fleet),
+        "schedule": fig_banks(schedule, results[0], fleet),
         "scenario_costs": fig_scenario_costs(results),
         "fleet_utilization": fig_fleet_utilization(schedule, results, fleet),
     }
     paths = []
     for name, fig in figs.items():
         p = out / f"{name}.png"
-        fig.savefig(p, bbox_inches="tight", dpi=130)
+        fig.savefig(p, bbox_inches="tight", dpi=120)
         plt.close(fig)
         paths.append(p)
     return paths

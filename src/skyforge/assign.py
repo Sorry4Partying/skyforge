@@ -2,10 +2,11 @@
 
 Classic fleet assignment (Hane et al., 1995) with three planning extensions:
 
-* spill: demand above the assigned type's capacity is lost at ``spill_cost`` per ton;
+* product-aware spill: tons above the assigned type's capacity are lost, 2-Day Air first
+  (``spill_cost_2da`` per ton) and Next-Day Air only after that (``spill_cost_1da``);
 * cancellation: a flight may be cancelled at a high penalty, which keeps every
   what-if scenario feasible and makes the cost of infeasibility explicit;
-* hub gates: aircraft on the ground at the hub at any moment <= ``hub_gates``.
+* hub ramp positions: aircraft on the ground at a hub at any moment <= ``hub_gates[hub]``.
 
 Variables
     x[k,f] in {0,1}  flight k flown by fleet type f
@@ -15,7 +16,7 @@ Constraints
     sum_f x[k,f] + c[k] = 1                          cover
     g_prev + arrivals = g_curr + departures          flow balance at every event node
     wrap-around ground arcs + flights in the air at the count time <= fleet count
-    sum_f g[f,HUB,i] <= hub_gates                    gate capacity
+    sum_f g[f,h,i] <= hub_gates[h]                   ramp capacity at hub h
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from typing import Any
 
 from ortools.linear_solver import pywraplp
 
-from .schedule import DAY, FleetType, Flight, Schedule
+from .schedule import DAY, KG_PER_PIECE, FleetType, Flight, Schedule
 
 
 @dataclass
@@ -34,9 +35,22 @@ class Scenario:
     name: str = "base"
     fleet: tuple[FleetType, ...] = ()
     demand_factor: float = 1.0
-    hub_gates: int | None = None
-    spill_cost: float = 900.0  # per ton of demand not carried
-    cancel_cost: float = 60_000.0  # per cancelled flight (on top of its spilled demand)
+    hub_gates: dict[str, int] | None = None  # hub -> ramp positions
+    spill_cost_1da: float = 7_000.0  # per ton of Next-Day Air not carried (14 per piece at 2 kg)
+    spill_cost_2da: float = 3_000.0  # per ton of 2-Day Air not carried (6 per piece)
+    cancel_cost: float = 80_000.0  # per cancelled flight (on top of its spilled demand)
+
+    def spill(self, fl: Flight, capacity: float) -> tuple[float, float]:
+        """(1DA tons, 2DA tons) spilled when ``fl`` flies on an aircraft of ``capacity`` tons."""
+        excess = max(0.0, fl.demand - capacity)
+        two = fl.demand * (1.0 - fl.share_1da)
+        s2 = min(excess, two)
+        return excess - s2, s2
+
+    def spill_cost_of(self, fl: Flight, capacity: float) -> float:
+        s1, s2 = self.spill(fl, capacity)
+        return self.spill_cost_1da * s1 + self.spill_cost_2da * s2
+
     aircraft_day_cost: float = 1.0  # tie-breaker: prefer plans that tie up fewer aircraft
 
 
@@ -50,12 +64,14 @@ class AssignmentResult:
     cancel_cost: float = 0.0
     tons_offered: float = 0.0
     tons_carried: float = 0.0
+    tons_spilled_1da: float = 0.0
+    tons_spilled_2da: float = 0.0
     assignment: dict[str, str] = field(default_factory=dict)  # flight id -> fleet name or "CANCELLED"
     aircraft_used: dict[str, int] = field(default_factory=dict)
     fleet_available: dict[str, int] = field(default_factory=dict)
-    peak_hub_ground: int = 0
-    # (event minute, aircraft on the ground at the hub after that event), from the MILP's g variables
-    hub_ground_profile: list[tuple[int, int]] = field(default_factory=list)
+    peak_hub_ground: dict[str, int] = field(default_factory=dict)
+    # hub -> [(event minute, aircraft on the ground at the hub after that event)], from the MILP's g variables
+    hub_ground_profile: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
     solve_seconds: float = 0.0
 
     @property
@@ -72,10 +88,15 @@ class AssignmentResult:
             "cancel_cost": round(self.cancel_cost),
             "tons_offered": round(self.tons_offered, 1),
             "tons_carried": round(self.tons_carried, 1),
+            "piece_legs_offered": round(self.tons_offered * 1000 / KG_PER_PIECE),
+            "piece_legs_carried": round(self.tons_carried * 1000 / KG_PER_PIECE),
+            "piece_legs_spilled_1da": round(self.tons_spilled_1da * 1000 / KG_PER_PIECE),
+            "piece_legs_spilled_2da": round(self.tons_spilled_2da * 1000 / KG_PER_PIECE),
             "demand_captured": round(self.load_factor_capture, 6),
             "cancelled_flights": sorted(k for k, v in self.assignment.items() if v == "CANCELLED"),
+            "flights_flown": sum(1 for v in self.assignment.values() if v != "CANCELLED"),
             "aircraft_used": self.aircraft_used,
-            "peak_aircraft_on_ground_at_hub": self.peak_hub_ground,
+            "peak_aircraft_on_ground": self.peak_hub_ground,
         }
 
 
@@ -120,7 +141,7 @@ def solve_assignment(schedule: Schedule, scenario: Scenario, time_limit_s: int =
         solver.Add(sum(x[fl.id, ft.name] for ft in fleet) + c[fl.id] == 1)
         for ft in fleet:
             op_cost[fl.id, ft.name] = fl.block_hours * ft.cost_per_block_hour
-            spill_t[fl.id, ft.name] = max(0.0, fl.demand - ft.capacity)
+            spill_t[fl.id, ft.name] = scenario.spill_cost_of(fl, ft.capacity)
 
     count_terms: dict[str, list[pywraplp.Variable]] = {}
     for ft in fleet:
@@ -140,16 +161,16 @@ def solve_assignment(schedule: Schedule, scenario: Scenario, time_limit_s: int =
         solver.Add(sum(on_ground) + sum(airborne) <= ft.count)
         count_terms[ft.name] = on_ground + airborne
 
-    if scenario.hub_gates is not None and sched.hub in events:
-        for i in range(len(events[sched.hub])):
-            solver.Add(sum(g[ft.name, sched.hub, i] for ft in fleet) <= scenario.hub_gates)
+    for hub, limit in (scenario.hub_gates or {}).items():
+        for i in range(len(events.get(hub, []))):
+            solver.Add(sum(g[ft.name, hub, i] for ft in fleet) <= limit)
 
     obj = solver.Objective()
     for (k, f), v in x.items():
-        obj.SetCoefficient(v, op_cost[k, f] + scenario.spill_cost * spill_t[k, f])
-    demand = {fl.id: fl.demand for fl in sched.flights}
+        obj.SetCoefficient(v, op_cost[k, f] + spill_t[k, f])
+    cancel_spill = {fl.id: scenario.spill_cost_of(fl, 0.0) for fl in sched.flights}
     for k, v in c.items():
-        obj.SetCoefficient(v, scenario.cancel_cost + scenario.spill_cost * demand[k])
+        obj.SetCoefficient(v, scenario.cancel_cost + cancel_spill[k])
     for terms in count_terms.values():
         for v in terms:
             obj.SetCoefficient(v, obj.GetCoefficient(v) + scenario.aircraft_day_cost)
@@ -169,24 +190,32 @@ def solve_assignment(schedule: Schedule, scenario: Scenario, time_limit_s: int =
         if c[fl.id].solution_value() > 0.5:
             res.assignment[fl.id] = "CANCELLED"
             res.cancel_cost += scenario.cancel_cost
-            res.spill_cost += scenario.spill_cost * fl.demand
+            res.spill_cost += cancel_spill[fl.id]
+            s1, s2 = scenario.spill(fl, 0.0)
+            res.tons_spilled_1da += s1
+            res.tons_spilled_2da += s2
             continue
         for ft in fleet:
             if x[fl.id, ft.name].solution_value() > 0.5:
                 res.assignment[fl.id] = ft.name
                 res.operating_cost += op_cost[fl.id, ft.name]
-                res.spill_cost += scenario.spill_cost * spill_t[fl.id, ft.name]
+                res.spill_cost += spill_t[fl.id, ft.name]
                 res.tons_carried += min(fl.demand, ft.capacity)
+                s1, s2 = scenario.spill(fl, ft.capacity)
+                res.tons_spilled_1da += s1
+                res.tons_spilled_2da += s2
     for ft in fleet:
         on_ground = sum(g[ft.name, s, len(ts) - 1].solution_value() for s, ts in events.items())
         airborne = sum(x[fl.id, ft.name].solution_value() for fl in sched.flights if _wraps(fl, turn))
         used[ft.name] = int(round(on_ground + airborne))
     res.aircraft_used = used
-    if sched.hub in events:
-        res.hub_ground_profile = [
-            (t, int(round(sum(g[ft.name, sched.hub, i].solution_value() for ft in fleet))))
-            for i, t in enumerate(events[sched.hub])
+    for hub in sched.hubs:
+        if hub not in events:
+            continue
+        prof = [
+            (t, int(round(sum(g[ft.name, hub, i].solution_value() for ft in fleet)))) for i, t in enumerate(events[hub])
         ]
-        res.peak_hub_ground = max(n for _, n in res.hub_ground_profile)
+        res.hub_ground_profile[hub] = prof
+        res.peak_hub_ground[hub] = max(n for _, n in prof)
     res.total_cost = res.operating_cost + res.spill_cost + res.cancel_cost
     return res
