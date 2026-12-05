@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "skyforge"
+version = "0.1.0"
+description = "Air network planning with a fleet-assignment MILP and Grok-explained trade-offs."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Sorry4Partying" }]
+keywords = ["grok", "xai", "llm-agents", "operations-research", "logistics", "optimization", "fleet-assignment", "mcp"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Scientific/Engineering :: Mathematics",
+]
+dependencies = ["ortools>=9.10", "numpy>=1.26", "openai>=1.40"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+skyforge = "skyforge.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/skyforge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
