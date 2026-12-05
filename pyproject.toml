@@ -19,7 +19,8 @@ classifiers = [
 dependencies = ["ortools>=9.10", "numpy>=1.26", "openai>=1.40"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5"]
+viz = ["matplotlib>=3.8"]
+dev = ["skyforge[viz]", "pytest>=8", "ruff>=0.5", "mypy>=1.10"]
 
 [project.scripts]
 skyforge = "skyforge.cli:main"
@@ -37,3 +38,20 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/skyforge/viz.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+files = ["src/skyforge"]
+
+[[tool.mypy.overrides]]
+module = ["ortools.*", "matplotlib.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["skyforge.viz"]
+disallow_untyped_calls = false
