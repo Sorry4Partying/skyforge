@@ -63,6 +63,19 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_export_web(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from .webexport import write_payload
+
+    payload = write_payload(Path(args.out), seed=args.seed, spokes=args.spokes, gates=args.gates)
+    for name in payload["order"]:
+        k = payload["scenarios"][name]["kpis"]
+        print(f"  {name:<18} cost={k['total_cost']:>9,}  captured={k['demand_captured']:.1%}")
+    print(f"wrote {args.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="skyforge", description="Air network planning on OR-Tools + Grok.")
     p.add_argument("--version", action="version", version=f"skyforge {__version__}")
@@ -79,6 +92,12 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--gates", type=int, default=7)
     r.add_argument("--out", default="docs/img")
     r.set_defaults(func=cmd_report)
+    w = sub.add_parser("export-web", help="solve every scenario and write the dashboard JSON")
+    w.add_argument("--seed", type=int, default=21)
+    w.add_argument("--spokes", type=int, default=8)
+    w.add_argument("--gates", type=int, default=7)
+    w.add_argument("--out", default="docs/data/skyforge.json")
+    w.set_defaults(func=cmd_export_web)
     args = p.parse_args(argv)
     return int(args.func(args))
 

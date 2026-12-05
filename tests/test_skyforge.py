@@ -95,6 +95,7 @@ def test_grok_explainer_uses_xai_endpoint(sched, monkeypatch):
 
         def create(self, **kw):
             seen["model"] = kw["model"]
+            seen["messages"] = kw["messages"]
             return NS(choices=[NS(message=NS(content="- explained"))])
 
     monkeypatch.setenv("XAI_API_KEY", "test-key")
@@ -102,4 +103,36 @@ def test_grok_explainer_uses_xai_endpoint(sched, monkeypatch):
     base, aog, *_ = run_scenarios(sched, standard_scenarios())
     text, backend = explain_tradeoff(compare(base, aog), model="grok-test")
     assert text == "- explained" and backend == "xai:grok-test"
+    msgs = seen.pop("messages")
     assert seen == {"base_url": "https://api.x.ai/v1", "model": "grok-test"}
+    import json
+
+    from skyforge.explain import SYSTEM
+
+    assert msgs[0] == {"role": "system", "content": SYSTEM}
+    assert json.loads(msgs[1]["content"])["delta"] == compare(base, aog)["delta"]
+
+
+def test_web_export_matches_solver(sched):
+    import json
+    from pathlib import Path
+
+    from skyforge.webexport import build_payload, sample_profile
+
+    p = build_payload(sched)
+    assert p["order"][0] == "base" and len(p["order"]) == 4
+    base = solve_assignment(sched, Scenario("base", DEFAULT_FLEET))
+    assert p["scenarios"]["base"]["kpis"]["total_cost"] == round(base.total_cost)
+    for name, s in p["scenarios"].items():
+        assert {f["id"] for f in p["flights"]} == set(s["flights"]), name
+        for a in s["flights"].values():
+            assert 0 <= a["carried"] <= a["demand"] + 1e-9
+        carried = sum(a["carried"] for a in s["flights"].values())
+        assert carried == pytest.approx(s["kpis"]["tons_carried"], abs=0.2), name
+        assert max(s["hub_ground"]) == s["kpis"]["peak_aircraft_on_ground_at_hub"], name
+        if s["hub_gates"] is not None:
+            assert max(s["hub_ground"]) <= s["hub_gates"]
+    json.dumps(p)
+    assert sample_profile([(60, 2), (600, 5)], step=360) == [5, 2, 5, 5, 5]
+    committed = json.loads((Path(__file__).resolve().parents[1] / "docs" / "data" / "skyforge.json").read_text())
+    assert committed["meta"]["data"] == "synthetic" and committed["order"] == p["order"]

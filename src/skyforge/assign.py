@@ -54,6 +54,8 @@ class AssignmentResult:
     aircraft_used: dict[str, int] = field(default_factory=dict)
     fleet_available: dict[str, int] = field(default_factory=dict)
     peak_hub_ground: int = 0
+    # (event minute, aircraft on the ground at the hub after that event), from the MILP's g variables
+    hub_ground_profile: list[tuple[int, int]] = field(default_factory=list)
     solve_seconds: float = 0.0
 
     @property
@@ -181,13 +183,10 @@ def solve_assignment(schedule: Schedule, scenario: Scenario, time_limit_s: int =
         used[ft.name] = int(round(on_ground + airborne))
     res.aircraft_used = used
     if sched.hub in events:
-        res.peak_hub_ground = int(
-            round(
-                max(
-                    sum(g[ft.name, sched.hub, i].solution_value() for ft in fleet)
-                    for i in range(len(events[sched.hub]))
-                )
-            )
-        )
+        res.hub_ground_profile = [
+            (t, int(round(sum(g[ft.name, sched.hub, i].solution_value() for ft in fleet))))
+            for i, t in enumerate(events[sched.hub])
+        ]
+        res.peak_hub_ground = max(n for _, n in res.hub_ground_profile)
     res.total_cost = res.operating_cost + res.spill_cost + res.cancel_cost
     return res
